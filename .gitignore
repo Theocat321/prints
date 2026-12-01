@@ -1,0 +1,9 @@
+.DS_Store
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+# Manufacturer brochure drawings and photos: copyrighted, kept local only (sources linked in NOTES.md)
+*/refs/
+# Side-by-side render embeds the brochure profile drawing
+*/out/*-compare.png
