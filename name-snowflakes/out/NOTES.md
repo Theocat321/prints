@@ -11,5 +11,5 @@ Names: Amelia, Alice, Callum, Jess, Adam, Tom, Jake, Tierney.
 
 ## Print
 - K2 SE, white PLA, `base-process.json` (0.20 mm layers, 4 walls, 20% gyroid). Face up, no supports.
-- One plate: 1 h 44 m, 26 g (OrcaSlicer estimate, 2026-12-07).
+- One plate: 1 h 58 m, 26 g (OrcaSlicer estimate, 2026-12-07).
 - Optional two-tone: filament change at layer 13 (2.6 mm; flake top is layer 12 at 2.4 mm) so the names come out in a second colour.
