@@ -8,7 +8,7 @@ import random
 
 import numpy as np
 import trimesh
-from manifold3d import CrossSection, FillRule, Manifold
+from manifold3d import CrossSection, FillRule, JoinType, Manifold
 from matplotlib.font_manager import FontProperties
 from matplotlib.textpath import TextPath
 
@@ -31,6 +31,7 @@ HOLE_D = 3.0
 HOLE_CENTRE_Y = R - 5.0
 RING_R = HOLE_D / 2 + 1.8
 SEGS = 48
+CLOSE_R = 0.4           # slots under 0.8 mm get filled
 
 
 def _bar(x0, y0, x1, y1, w) -> CrossSection:
@@ -86,6 +87,8 @@ def flake_outline(name: str) -> CrossSection:
     bar_h = CAP_H + 2 * BAR_PAD
     flake += _bar(-bar_w / 2 + bar_h / 2, 0, bar_w / 2 - bar_h / 2, 0, bar_h)
     flake += CrossSection.circle(RING_R, SEGS).translate([0, HOLE_CENTRE_Y])
+    # fill slots narrower than 2 x CLOSE_R (spike against ring or bar) so none is under the nozzle
+    flake = flake.offset(CLOSE_R, JoinType.Round).offset(-CLOSE_R, JoinType.Round)
     flake = flake ^ CrossSection.circle(R, 6 * SEGS)          # keep spikes inside the tip circle
     return flake - CrossSection.circle(HOLE_D / 2, SEGS).translate([0, HOLE_CENTRE_Y])
 

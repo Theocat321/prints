@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from manifold3d import JoinType
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -37,3 +38,13 @@ def test_hanging_hole_present():
     from snowflake import HOLE_CENTRE_Y, flake_outline
     probe = CrossSection.circle(1.2, 32).translate([0, HOLE_CENTRE_Y])
     assert (flake_outline("Tom") ^ probe).area() == 0
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_no_slots_narrower_than_nozzle(name):
+    # morphological closing at 0.25 mm radius fills any slot under 0.5 mm wide;
+    # acute arm/spike corners add ~0.05 mm^2 each, a real slot adds far more
+    from snowflake import flake_outline
+    cs = flake_outline(name)
+    filled = (cs.offset(0.25, join_type=JoinType.Round).offset(-0.25, join_type=JoinType.Round) - cs).decompose()
+    assert max((p.area() for p in filled), default=0) < 0.1
