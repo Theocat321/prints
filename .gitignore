@@ -7,3 +7,5 @@ __pycache__/
 */refs/
 # Side-by-side render embeds the brochure profile drawing
 */out/*-compare.png
+# venv may be a symlink to another model's venv
+.venv
