@@ -11,6 +11,7 @@ Original white PLA decorations, all printed on one K2 SE plate with no supports.
 | `star-a..d` | 61 x 58 x 9 | faceted five-point star, flat back, hanging hole in one arm |
 
 Whole plate: 6 h 42 m, 122 g (3 walls, 10% gyroid, 0.2 mm layers).
+Short plate `decor-plate-3h.3mf`: twisted tree, icicle-a, star-a, star-b; 2 h 54 m, 50 g.
 
 - `out/`: STLs, `decor-plate.3mf` (arranged plate), `decor-review.png`, `gcode-white/`.
 - `tools/`: `decor.py` (geometry), `make_decor.py` (writes STLs + review render).
