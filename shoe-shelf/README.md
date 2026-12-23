@@ -12,7 +12,8 @@ diagonal brace in each corner, extruded front to back. Depth is split into two 2
 | `shelf-middle` | 2 (same part), one plate | lying flat, top face down | 8 h 36 m | 215 g |
 | `shelf-plug` | 8, one plate | standing | 1 h 40 m | 45 g |
 
-Total about 54 h and 1.55 kg. Settings: `slicing/shelf-process.json` (base process, 0.28 mm
+Total about 54 h and 1.55 kg. `out/shelf-all-plates.3mf` is Orca's own arrangement: one L with the
+test fit and all plugs tucked inside it (13 h 29 m), plus the middles plate. Settings: `slicing/shelf-process.json` (base process, 0.28 mm
 layers, 3 walls, 15% infill, auto brim).
 
 ## Assembly

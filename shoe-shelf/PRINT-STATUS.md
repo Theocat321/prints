@@ -4,5 +4,6 @@
 |---|---|---|---|---|
 | Test fit | `shelf-0-test-fit.gcode` | 1 | Uploaded | 2026-12-23 |
 | L piece | `shelf-1-L-piece-print-4x.gcode` | 0 / 4 | Uploaded | 2026-12-23 |
+| L + test fit + 8 plugs (13 h 29 m, 385 g; replaces one L, the test fit and the plug plate) | `shelf-1b-L-plus-test-and-plugs.gcode` | 0 / 1 | Uploaded | 2026-12-23 |
 | Middles | `shelf-2-middles.gcode` | 0 / 1 | Uploaded | 2026-12-23 |
 | Plugs | `shelf-3-plugs.gcode` | 0 / 1 | Uploaded | 2026-12-23 |
