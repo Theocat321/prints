@@ -11,6 +11,8 @@ code (Python, manifold3d), checked to print without supports, and exported as ST
 | [`name-snowflakes/`](name-snowflakes/) | Christmas snowflake ornaments with friends' names | 70 mm across | white |
 | [`christmas-decor/`](christmas-decor/) | Twisted and tiered Christmas trees, icicles, stars | up to 156 mm tall | white |
 | [`k2se-poop-chute/`](k2se-poop-chute/) | Purge chute and bin for the K2 SE (DS Prints, CC BY) | 80 x 72 x 137 mm | white |
+| [`k2se-spool-holder/`](k2se-spool-holder/) | Side spool holder for the K2 SE (TimD, CC BY), x3 | 138 x 190 x 35 mm | white |
+| [`shoe-shelf/`](shoe-shelf/) | All-printed raised shoe shelf | 500 x 400 x 200 mm | any PLA |
 
 ## Layout of a model folder
 
