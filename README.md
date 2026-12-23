@@ -10,6 +10,7 @@ code (Python, manifold3d), checked to print without supports, and exported as ST
 | [`prestige-f4.9/`](prestige-f4.9/) | Prestige F4.9 flybridge motor yacht on a cradle stand | 1:75 (197 x 60 x 100 mm) | white, grey, charcoal |
 | [`name-snowflakes/`](name-snowflakes/) | Christmas snowflake ornaments with friends' names | 70 mm across | white |
 | [`christmas-decor/`](christmas-decor/) | Twisted and tiered Christmas trees, icicles, stars | up to 156 mm tall | white |
+| [`k2se-poop-chute/`](k2se-poop-chute/) | Purge chute and bin for the K2 SE (DS Prints, CC BY) | 80 x 72 x 137 mm | white |
 
 ## Layout of a model folder
 
