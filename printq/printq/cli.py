@@ -4,7 +4,7 @@ import getpass
 import os
 import sys
 
-from . import planner, store
+from . import planner, printer, store
 
 
 def _fmt_jobs(jobs) -> str:
@@ -76,6 +76,10 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("spool", help="set grams left on a spool")
     s.add_argument("color")
     s.add_argument("grams", type=float)
+    se = sub.add_parser("send", help="upload plate N gcode to the printer (does not start it)")
+    se.add_argument("plate", type=int)
+
+    sub.add_parser("status", help="printer status")
     return p
 
 
@@ -99,6 +103,13 @@ def run(args) -> None:
             raise ValueError("give a job id or --plate N")
     elif args.cmd == "plan":
         print(fmt_plan(planner.make_plan(do_slice=not args.no_slice)))
+    elif args.cmd == "send":
+        name = printer.send_plate(args.plate)
+        print(f"uploaded {name} - start it from the printer screen")
+    elif args.cmd == "status":
+        st = printer.status()
+        pct = "" if st["progress"] is None else f" {st['progress'] * 100:.0f}%"
+        print(f"{st['state']}{pct} {st['filename'] or ''}".strip())
     elif args.cmd == "spool":
         store.set_spool(args.color, args.grams)
         print(f"{args.color}: {args.grams:.0f} g")
@@ -108,6 +119,9 @@ def main(argv=None) -> None:
     args = build_parser().parse_args(argv)
     try:
         run(args)
+    except printer.PrinterError as e:
+        print(f"printq: {e}", file=sys.stderr)
+        sys.exit(2)
     except (ValueError, KeyError, FileNotFoundError, RuntimeError) as e:
         msg = e.args[0] if e.args else str(e)
         print(f"printq: {msg}", file=sys.stderr)
