@@ -4,7 +4,7 @@ import getpass
 import os
 import sys
 
-from . import store
+from . import planner, store
 
 
 def _fmt_jobs(jobs) -> str:
@@ -14,6 +14,35 @@ def _fmt_jobs(jobs) -> str:
             f"{j.id:8}  {j.name[:28]:28} {j.remaining:>4}/{j.qty:<4} {j.color:8} "
             f"{(j.due or '-'):10}  {os.path.basename(j.process)}"
         )
+    return "\n".join(rows)
+
+
+def fmt_time(seconds) -> str:
+    if seconds is None:
+        return "-"
+    return f"{seconds // 3600}h{seconds % 3600 // 60:02d}m"
+
+
+def fmt_plan(plan) -> str:
+    if not plan.plates:
+        return "queue empty - nothing to plan"
+    rows = [f"{'#':>2}  {'colour':8} {'process':24} {'time':>7} {'grams':>7}  parts / flags"]
+    total_s = total_g = 0
+    for p in plan.plates:
+        parts = ", ".join(f"{p.names[j]} x{c}" for j, c in p.parts.items())
+        flags = []
+        if p.printed:
+            flags.append("PRINTED")
+        if p.overnight:
+            flags.append("overnight")
+        if p.spool_warning:
+            flags.append("! " + p.spool_warning)
+        grams = "-" if p.grams is None else f"{p.grams:.0f} g"
+        rows.append(f"{p.n:>2}  {p.color:8} {os.path.basename(p.process)[:24]:24} "
+                    f"{fmt_time(p.seconds):>7} {grams:>7}  {parts}" + (f"  [{'; '.join(flags)}]" if flags else ""))
+        total_s += p.seconds or 0
+        total_g += p.grams or 0
+    rows.append(f"{len(plan.plates)} plates, {fmt_time(total_s)}, {total_g:.0f} g")
     return "\n".join(rows)
 
 
@@ -39,6 +68,10 @@ def build_parser() -> argparse.ArgumentParser:
     d = sub.add_parser("done", help="mark parts printed")
     d.add_argument("id", nargs="?")
     d.add_argument("--count", type=int, default=1)
+    d.add_argument("--plate", type=int, help="mark every part on plate N of the current plan printed")
+
+    pl = sub.add_parser("plan", help="pack + slice the queue into plates")
+    pl.add_argument("--no-slice", action="store_true", help="pack only (fast)")
 
     s = sub.add_parser("spool", help="set grams left on a spool")
     s.add_argument("color")
@@ -56,8 +89,16 @@ def run(args) -> None:
         store.remove_job(args.id)
         print(f"removed {args.id}")
     elif args.cmd == "done":
-        j = store.mark_done(args.id, args.count)
-        print(f"{j.id} {j.name}: {j.remaining} left")
+        if args.plate:
+            planner.complete_plate(args.plate)
+            print(f"plate {args.plate} marked printed")
+        elif args.id:
+            j = store.mark_done(args.id, args.count)
+            print(f"{j.id} {j.name}: {j.remaining} left")
+        else:
+            raise ValueError("give a job id or --plate N")
+    elif args.cmd == "plan":
+        print(fmt_plan(planner.make_plan(do_slice=not args.no_slice)))
     elif args.cmd == "spool":
         store.set_spool(args.color, args.grams)
         print(f"{args.color}: {args.grams:.0f} g")
@@ -67,7 +108,7 @@ def main(argv=None) -> None:
     args = build_parser().parse_args(argv)
     try:
         run(args)
-    except (ValueError, KeyError, FileNotFoundError) as e:
+    except (ValueError, KeyError, FileNotFoundError, RuntimeError) as e:
         msg = e.args[0] if e.args else str(e)
         print(f"printq: {msg}", file=sys.stderr)
         sys.exit(1)
