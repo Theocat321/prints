@@ -1,0 +1,4 @@
+#!/bin/sh
+# printq launcher: works from any directory, including through a symlink.
+here="$(cd "$(dirname "$(realpath "$0")")/.." && pwd)"
+PYTHONPATH="$here" exec "$here/.venv/bin/python" -m printq.cli "$@"
