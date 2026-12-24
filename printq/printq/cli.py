@@ -80,6 +80,9 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("plate", type=int)
 
     sub.add_parser("status", help="printer status")
+
+    sv = sub.add_parser("serve", help="run the web page")
+    sv.add_argument("--port", type=int, default=None)
     return p
 
 
@@ -106,6 +109,10 @@ def run(args) -> None:
     elif args.cmd == "send":
         name = printer.send_plate(args.plate)
         print(f"uploaded {name} - start it from the printer screen")
+    elif args.cmd == "serve":
+        from . import config, web
+
+        web.serve(args.port or config.PORT)
     elif args.cmd == "status":
         st = printer.status()
         pct = "" if st["progress"] is None else f" {st['progress'] * 100:.0f}%"

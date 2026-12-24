@@ -4,7 +4,6 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from shapely import wkt
 
 from . import config, slicer, store
 from .footprint import load_footprint
