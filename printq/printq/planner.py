@@ -89,9 +89,26 @@ def _due_key(due):
 
 
 def make_plan(do_slice: bool = True) -> Plan:
-    jobs = store.list_jobs()
+    """Optimise: re-pack everything not yet printed into the fewest plates.
+
+    Plates already printed or printing are kept at the top unchanged; parts on
+    the printing plate are left out of the re-pack (they are not done yet).
+    """
+    try:
+        old = load_plan()
+    except (ValueError, TypeError, KeyError):
+        old = None
+    kept = [p for p in (old.plates if old else []) if p.printed or p.printing]
+    held: dict[str, int] = {}
+    for p in kept:
+        if p.printing:
+            for jid, c in p.parts.items():
+                held[jid] = held.get(jid, 0) + c
+
+    jobs = store.list_jobs(include_done=True)
     by_id = {j.id: j for j in jobs}
     snapshot = {j.id: j.remaining for j in jobs}
+    jobs = [j for j in jobs if j.remaining - held.get(j.id, 0) > 0]
     groups: dict[tuple, list] = {}
     for j in jobs:
         groups.setdefault((j.color, j.process), []).append(j)
@@ -101,7 +118,7 @@ def make_plan(do_slice: bool = True) -> Plan:
         items = []
         for j in group:
             fp = load_footprint(j.stl)
-            items += [Item(f"{j.id}#{i}", fp) for i in range(j.remaining)]
+            items += [Item(f"{j.id}#{i}", fp) for i in range(j.remaining - held.get(j.id, 0))]
         for placements in pack(items):
             parts: dict[str, int] = {}
             for pl in placements:
@@ -126,8 +143,9 @@ def make_plan(do_slice: bool = True) -> Plan:
     outdir = config.home() / "plans" / created
     outdir.mkdir(parents=True, exist_ok=True)
 
-    result = []
-    for n, (placements, plate) in enumerate(plates, start=1):
+    result = list(kept)
+    first_n = max((p.n for p in kept), default=0) + 1
+    for n, (placements, plate) in enumerate(plates, start=first_n):
         plate.n = n
         stl = outdir / f"plate-{n}-{plate.color}.stl"
         slicer.write_plate_stl(placements, lambda key: by_id[key.split("#")[0]].stl, stl)
@@ -141,7 +159,7 @@ def make_plan(do_slice: bool = True) -> Plan:
     _spool_check(result)
     plan = Plan(created, result)
     with plan_lock():
-        now = {j.id: j.remaining for j in store.list_jobs()}
+        now = {j.id: j.remaining for j in store.list_jobs(include_done=True)}
         if any(now.get(jid) != rem for jid, rem in snapshot.items()):
             raise RuntimeError("queue changed during planning - re-plan")
         save_plan(plan)
@@ -149,9 +167,11 @@ def make_plan(do_slice: bool = True) -> Plan:
 
 
 def _spool_check(plates) -> None:
+    """Walk the plates in print order and warn where a spool would run out."""
     left = store.spools()
     for p in plates:
-        if p.grams is None or p.color not in left:
+        p.spool_warning = None
+        if p.printed or p.printing or p.grams is None or p.color not in left:
             continue
         if p.grams > left[p.color]:
             p.spool_warning = (f"needs {p.grams:.0f} g, ~{left[p.color]:.0f} g left on "
@@ -169,6 +189,18 @@ def complete_plate(n: int, plan_id: str | None = None) -> None:
         store.mark_many(plate.parts)
         plate.printed = True
         plate.printing = False
+        save_plan(plan)
+
+
+def move_plate(n: int, delta: int, plan_id: str | None = None) -> None:
+    """Move plate n up (delta<0) or down in the print order; ids stay the same."""
+    with plan_lock():
+        plan = load_plan()
+        plate = get_plate(plan, n, plan_id)
+        i = plan.plates.index(plate)
+        j = min(max(i + delta, 0), len(plan.plates) - 1)
+        plan.plates.insert(j, plan.plates.pop(i))
+        _spool_check(plan.plates)
         save_plan(plan)
 
 

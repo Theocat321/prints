@@ -25,6 +25,8 @@ printq serve                # web page at http://127.0.0.1:7431
 
 ## For other Claude sessions
 
+Step-by-step: [RUNBOOK.md](RUNBOOK.md) (also `printq runbook`).
+
 Run `printq add <stl> ...`. It is on PATH through `~/.local/bin/printq`, so it works from any directory. Don't slice or upload separately; run `printq plan` and let the user pick plates in the web page.
 
 ## How it works

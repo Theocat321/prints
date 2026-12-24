@@ -27,7 +27,7 @@ def fmt_plan(plan) -> str:
     if not plan.plates:
         return "queue empty - nothing to plan"
     header = f"plan {plan.created}"
-    rows = [header, f"{'#':>2}  {'colour':8} {'process':24} {'time':>7} {'grams':>7}  parts / flags"]
+    rows = [header, f"{'plate':>5}  {'colour':8} {'process':24} {'time':>7} {'grams':>7}  parts / flags"]
     total_s = total_g = 0
     for p in plan.plates:
         parts = ", ".join(f"{p.names[j]} x{c}" for j, c in p.parts.items())
@@ -41,7 +41,7 @@ def fmt_plan(plan) -> str:
         if p.spool_warning:
             flags.append("! " + p.spool_warning)
         grams = "-" if p.grams is None else f"{p.grams:.0f} g"
-        rows.append(f"{p.n:>2}  {p.color:8} {os.path.basename(p.process)[:24]:24} "
+        rows.append(f"{p.n:>5}  {p.color:8} {os.path.basename(p.process)[:24]:24} "
                     f"{fmt_time(p.seconds):>7} {grams:>7}  {parts}" + (f"  [{'; '.join(flags)}]" if flags else ""))
         total_s += p.seconds or 0
         total_g += p.grams or 0
@@ -77,6 +77,12 @@ def build_parser() -> argparse.ArgumentParser:
     pr = sub.add_parser("printing", help="mark plate N as on the printer now")
     pr.add_argument("--plate", type=int, required=True)
     pr.add_argument("--plan", help="refuse unless this plan id is current")
+
+    mv = sub.add_parser("move", help="change print order of plate N")
+    mv.add_argument("plate", type=int)
+    mv.add_argument("direction", choices=["up", "down", "top", "bottom"])
+
+    sub.add_parser("runbook", help="how to add work from another session")
 
     pl = sub.add_parser("plan", help="pack + slice the queue into plates")
     pl.add_argument("--no-slice", action="store_true", help="pack only (fast)")
@@ -116,6 +122,14 @@ def run(args) -> None:
     elif args.cmd == "printing":
         planner.start_plate(args.plate, plan_id=args.plan)
         print(f"plate {args.plate} marked printing")
+    elif args.cmd == "move":
+        delta = {"up": -1, "down": 1, "top": -10**6, "bottom": 10**6}[args.direction]
+        planner.move_plate(args.plate, delta)
+        print(fmt_plan(planner.load_plan()))
+    elif args.cmd == "runbook":
+        from . import config
+
+        print((config.PROFILES_DIR.parent / "RUNBOOK.md").read_text())
     elif args.cmd == "plan":
         print(fmt_plan(planner.make_plan(do_slice=not args.no_slice)))
     elif args.cmd == "send":
