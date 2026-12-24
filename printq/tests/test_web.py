@@ -58,7 +58,7 @@ def test_rm_job(server, cube):
 
 
 def test_send_unreachable_502(server, monkeypatch):
-    def boom(n):
+    def boom(n, plan_id=None):
         raise printer.PrinterError("printer unreachable")
 
     monkeypatch.setattr(printer, "send_plate", boom)

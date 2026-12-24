@@ -73,7 +73,11 @@ def _printer_line() -> str:
 def render_index() -> str:
     jobs = store.list_jobs()
     spools = store.spools()
-    plan = planner.load_plan()
+    plan_error = None
+    try:
+        plan = planner.load_plan()
+    except (ValueError, TypeError, KeyError) as e:
+        plan, plan_error = None, f"plan file unreadable ({type(e).__name__}) - press Re-plan"
     out = [f"<!doctype html><html><head><meta charset='utf-8'><title>printq</title><style>{CSS}</style>"]
     if _state["planning"]:
         out.append("<meta http-equiv='refresh' content='3'>")
@@ -105,6 +109,8 @@ def render_index() -> str:
         out.append("<p class='muted'>Empty. Add with <code>printq add part.stl --qty 2 --color white</code></p>")
 
     out.append("<h2>Plan</h2>")
+    if plan_error:
+        out.append(f"<p class='warn'>{html.escape(plan_error)}</p>")
     if _state["planning"]:
         out.append("<p>Planning and slicing… this page refreshes.</p>")
     else:
@@ -125,8 +131,8 @@ def render_index() -> str:
                 flags.append(f"<span class='tag ok'>on printer: {html.escape(p.uploaded_as)}</span>")
             warn = f"<div class='warn'>{html.escape(p.spool_warning)}</div>" if p.spool_warning else ""
             buttons = "" if p.printed else (
-                f"<form method='post' action='/send/{p.n}'><button>Send to printer</button></form> "
-                f"<form method='post' action='/done/{p.n}'><button>Mark printed</button></form>")
+                f"<form method='post' action='/send/{plan.created}/{p.n}'><button>Send to printer</button></form> "
+                f"<form method='post' action='/done/{plan.created}/{p.n}'><button>Mark printed</button></form>")
             out.append(
                 f"<div class='card{' printed' if p.printed else ''}'><b>Plate {p.n}</b> · {html.escape(p.color)} · "
                 f"{html.escape(os.path.basename(p.process))}<br>{fmt_time(p.seconds)} · {grams} "
@@ -173,33 +179,67 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def _allowed(self, post: bool) -> bool:
+        """Block DNS rebinding (Host) and cross-site form posts (Origin / Sec-Fetch-Site)."""
+        port = self.server.server_address[1]
+        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if self.headers.get("Host") not in hosts:
+            return False
+        if post:
+            if self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+                return False
+            origin = self.headers.get("Origin")
+            if origin and origin not in {f"http://{h}" for h in hosts}:
+                return False
+        return True
+
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
-            self._send(200, render_index())
-        else:
-            self._send(404, "not found", "text/plain")
+        if not self._allowed(post=False):
+            return self._send(403, "forbidden", "text/plain")
+        try:
+            if self.path in ("/", "/index.html"):
+                self._send(200, render_index())
+            else:
+                self._send(404, "not found", "text/plain")
+        except Exception as e:
+            traceback.print_exc()
+            self._send(500, f"<p>error: {html.escape(f'{type(e).__name__}: {e}')}</p>")
 
     def do_POST(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        form = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(length).decode()).items()}
-        parts = self.path.strip("/").split("/")
+        if not self._allowed(post=True):
+            return self._send(403, "forbidden", "text/plain")
         try:
+            length = int(self.headers.get("Content-Length") or 0)
+            form = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(length).decode()).items()}
+            parts = self.path.strip("/").split("/")
+            action, plan_id, n = parts[0], None, None
+            if action in ("send", "done") and len(parts) in (2, 3):
+                plan_id = parts[1] if len(parts) == 3 else None
+                n = int(parts[-1])
             if parts == ["plan"]:
                 _plan_in_background()
             elif parts == ["spool"]:
-                store.set_spool(form["color"], float(form["grams"]))
-            elif len(parts) == 2 and parts[0] == "send":
-                printer.send_plate(int(parts[1]))
-            elif len(parts) == 2 and parts[0] == "done":
-                planner.complete_plate(int(parts[1]))
-            elif len(parts) == 2 and parts[0] == "rm":
+                grams = float(form["grams"])
+                if not (0 <= grams < 100000):
+                    raise ValueError("grams must be between 0 and 100000")
+                store.set_spool(form["color"], grams)
+            elif action == "send" and n is not None:
+                printer.send_plate(n, plan_id=plan_id)
+            elif action == "done" and n is not None:
+                planner.complete_plate(n, plan_id=plan_id)
+            elif action == "rm" and len(parts) == 2:
                 store.remove_job(parts[1])
             else:
                 return self._send(404, "not found", "text/plain")
         except printer.PrinterError as e:
             return self._send(502, f"<p>{html.escape(str(e))}</p><a href='/'>back</a>")
+        except planner.StalePlan as e:
+            return self._send(409, f"<p>{html.escape(str(e))}</p><a href='/'>back</a>")
         except (ValueError, KeyError) as e:
             return self._send(400, f"<p>{html.escape(str(e))}</p><a href='/'>back</a>")
+        except Exception as e:
+            traceback.print_exc()
+            return self._send(500, f"<p>error: {html.escape(f'{type(e).__name__}: {e}')}</p><a href='/'>back</a>")
         self._redirect()
 
 

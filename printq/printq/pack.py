@@ -49,6 +49,7 @@ class _Plate:
         self.bed, self.spacing, self.margin = bed, spacing, margin
         self.placements: list[Placement] = []
         self.blocked = None  # union of placed outlines grown by spacing
+        self.free_area = (bed[0] - 2 * margin) * (bed[1] - 2 * margin)
 
     def try_place(self, item: Item, step: float) -> Placement | None:
         W, H = self.bed
@@ -68,6 +69,7 @@ class _Plate:
         rot, x, y, p = best
         placed = Placement(item.key, rot, float(x), float(y), affinity.translate(p, x, y))
         self.placements.append(placed)
+        self.free_area -= placed.poly.area
         grown = placed.poly.buffer(self.spacing, join_style="mitre")
         self.blocked = grown if self.blocked is None else self.blocked.union(grown)
         return placed
@@ -76,12 +78,17 @@ class _Plate:
         if self.blocked is None:
             return (xs[0], ys[0])
         shapely.prepare(self.blocked)
+        k = shapely.get_num_coordinates(p)
+        row = np.full(len(xs), p, dtype=object)
         for y in ys:
             if best is not None and y > best[2]:
                 return None  # cannot beat the best rotation already found
-            for x in xs:
-                if not self.blocked.intersects(affinity.translate(p, x, y)):
-                    return (x, y)
+            # translate the outline to every x in this row at once (vectorised)
+            offs = np.repeat(np.column_stack([xs, np.full(len(xs), y)]), k, axis=0)
+            cands = shapely.transform(row, lambda c: c + offs)
+            free = ~shapely.intersects(self.blocked, cands)
+            if free.any():
+                return (xs[int(np.argmax(free))], y)
         return None
 
 
@@ -89,9 +96,14 @@ def pack(items, bed=config.BED, spacing=config.SPACING, margin=config.MARGIN, st
     """Return one list of Placements per plate."""
     plates: list[_Plate] = []
     for item in sorted(items, key=lambda i: -i.poly.area):
-        for plate in plates:
-            # coarse grid first; a fine grid only when the coarse one finds no spot
-            if plate.try_place(item, step) or plate.try_place(item, step / 4):
+        for i, plate in enumerate(plates):
+            if plate.free_area < item.poly.area:
+                continue
+            # coarse grid first; the fine grid only on the newest plate, where
+            # a tight interlock is worth the extra search time
+            if plate.try_place(item, step):
+                break
+            if i == len(plates) - 1 and plate.try_place(item, step / 4):
                 break
         else:
             plate = _Plate(bed, spacing, margin)

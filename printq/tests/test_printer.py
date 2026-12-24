@@ -68,7 +68,7 @@ def test_send_plate_records_name(gcode, monkeypatch):
     planner.save_plan(plan)
     monkeypatch.setattr(printer.subprocess, "run", FakeCurl(size=gcode.stat().st_size))
     name = printer.send_plate(1)
-    assert name == "printq-20261224-plate1-white.gcode"
+    assert name == "printq-20261224-120000-plate1-white.gcode"
     assert planner.load_plan().plates[0].uploaded_as == name
 
 

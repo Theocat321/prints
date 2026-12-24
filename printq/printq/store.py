@@ -113,6 +113,14 @@ def mark_done(jid: str, count: int) -> Job:
     raise KeyError(f"no job {jid}")
 
 
+def mark_many(counts: dict[str, int]) -> None:
+    """Count down several jobs in one transaction; jobs removed meanwhile are skipped."""
+    with _locked() as db:
+        for j in db["jobs"]:
+            if j["id"] in counts:
+                j["remaining"] = max(0, j["remaining"] - counts[j["id"]])
+
+
 def set_spool(color: str, grams: float) -> None:
     with _locked() as db:
         db["spools"][color.lower()] = grams

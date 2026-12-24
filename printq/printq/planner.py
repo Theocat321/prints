@@ -1,7 +1,11 @@
 """Group queued jobs, pack them onto plates, slice, order and sanity-check."""
+import contextlib
 import dataclasses
 import datetime as dt
+import fcntl
 import json
+import os
+import threading
 from pathlib import Path
 
 
@@ -36,14 +40,40 @@ class Plan:
     plates: list
 
 
+class StalePlan(ValueError):
+    """The request names a plan that is no longer current."""
+
+
 def _plan_file() -> Path:
     return config.home() / "plans" / "current.json"
 
 
+@contextlib.contextmanager
+def plan_lock():
+    """Exclusive lock for any read-modify-write of the current plan (threads and processes)."""
+    with open(config.home() / "plans" / "plan.lock", "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
 def save_plan(plan: Plan) -> None:
-    tmp = _plan_file().with_suffix(".tmp")
+    tmp = _plan_file().with_name(f"current.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(dataclasses.asdict(plan), indent=2))
     tmp.replace(_plan_file())
+
+
+def get_plate(plan: "Plan | None", n: int, plan_id: str | None = None) -> "Plate":
+    if plan is None:
+        raise ValueError("no plan yet - run printq plan")
+    if plan_id is not None and plan_id != plan.created:
+        raise StalePlan(f"plan changed (page shows {plan_id}, current is {plan.created}) - reload")
+    for p in plan.plates:
+        if p.n == n:
+            return p
+    raise ValueError(f"no plate {n} in current plan")
 
 
 def load_plan() -> Plan | None:
@@ -60,6 +90,7 @@ def _due_key(due):
 def make_plan(do_slice: bool = True) -> Plan:
     jobs = store.list_jobs()
     by_id = {j.id: j for j in jobs}
+    snapshot = {j.id: j.remaining for j in jobs}
     groups: dict[tuple, list] = {}
     for j in jobs:
         groups.setdefault((j.color, j.process), []).append(j)
@@ -108,7 +139,11 @@ def make_plan(do_slice: bool = True) -> Plan:
 
     _spool_check(result)
     plan = Plan(created, result)
-    save_plan(plan)
+    with plan_lock():
+        now = {j.id: j.remaining for j in store.list_jobs()}
+        if any(now.get(jid) != rem for jid, rem in snapshot.items()):
+            raise RuntimeError("queue changed during planning - re-plan")
+        save_plan(plan)
     return plan
 
 
@@ -124,14 +159,12 @@ def _spool_check(plates) -> None:
         left[p.color] -= p.grams
 
 
-def complete_plate(n: int) -> None:
-    plan = load_plan()
-    plate = next((p for p in (plan.plates if plan else []) if p.n == n), None)
-    if plate is None:
-        raise ValueError(f"no plate {n} in current plan")
-    if plate.printed:
-        raise ValueError(f"plate {n} already marked printed")
-    for jid, count in plate.parts.items():
-        store.mark_done(jid, count)
-    plate.printed = True
-    save_plan(plan)
+def complete_plate(n: int, plan_id: str | None = None) -> None:
+    with plan_lock():
+        plan = load_plan()
+        plate = get_plate(plan, n, plan_id)
+        if plate.printed:
+            raise ValueError(f"plate {n} already marked printed")
+        store.mark_many(plate.parts)
+        plate.printed = True
+        save_plan(plan)

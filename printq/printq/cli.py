@@ -26,7 +26,8 @@ def fmt_time(seconds) -> str:
 def fmt_plan(plan) -> str:
     if not plan.plates:
         return "queue empty - nothing to plan"
-    rows = [f"{'#':>2}  {'colour':8} {'process':24} {'time':>7} {'grams':>7}  parts / flags"]
+    header = f"plan {plan.created}"
+    rows = [header, f"{'#':>2}  {'colour':8} {'process':24} {'time':>7} {'grams':>7}  parts / flags"]
     total_s = total_g = 0
     for p in plan.plates:
         parts = ", ".join(f"{p.names[j]} x{c}" for j, c in p.parts.items())
@@ -69,6 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("id", nargs="?")
     d.add_argument("--count", type=int, default=1)
     d.add_argument("--plate", type=int, help="mark every part on plate N of the current plan printed")
+    d.add_argument("--plan", help="refuse unless this plan id is current")
 
     pl = sub.add_parser("plan", help="pack + slice the queue into plates")
     pl.add_argument("--no-slice", action="store_true", help="pack only (fast)")
@@ -78,6 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("grams", type=float)
     se = sub.add_parser("send", help="upload plate N gcode to the printer (does not start it)")
     se.add_argument("plate", type=int)
+    se.add_argument("--plan", help="refuse unless this plan id is current")
 
     sub.add_parser("status", help="printer status")
 
@@ -97,7 +100,7 @@ def run(args) -> None:
         print(f"removed {args.id}")
     elif args.cmd == "done":
         if args.plate:
-            planner.complete_plate(args.plate)
+            planner.complete_plate(args.plate, plan_id=args.plan)
             print(f"plate {args.plate} marked printed")
         elif args.id:
             j = store.mark_done(args.id, args.count)
@@ -107,7 +110,7 @@ def run(args) -> None:
     elif args.cmd == "plan":
         print(fmt_plan(planner.make_plan(do_slice=not args.no_slice)))
     elif args.cmd == "send":
-        name = printer.send_plate(args.plate)
+        name = printer.send_plate(args.plate, plan_id=args.plan)
         print(f"uploaded {name} - start it from the printer screen")
     elif args.cmd == "serve":
         from . import config, web

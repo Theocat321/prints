@@ -40,15 +40,14 @@ def status() -> dict:
     return {"state": ps.get("state"), "filename": ps.get("filename"), "progress": sd.get("progress")}
 
 
-def send_plate(n: int) -> str:
-    plan = planner.load_plan()
-    plate = next((p for p in (plan.plates if plan else []) if p.n == n), None)
-    if plate is None:
-        raise ValueError(f"no plate {n} in current plan")
-    if not plate.gcode:
-        raise ValueError(f"plate {n} is not sliced - run printq plan")
-    name = f"printq-{plan.created[:8]}-plate{n}-{plate.color}.gcode"
-    upload(Path(plate.gcode), name)
-    plate.uploaded_as = name
-    planner.save_plan(plan)
+def send_plate(n: int, plan_id: str | None = None) -> str:
+    with planner.plan_lock():
+        plan = planner.load_plan()
+        plate = planner.get_plate(plan, n, plan_id)
+        if not plate.gcode:
+            raise ValueError(f"plate {n} is not sliced - run printq plan")
+        name = f"printq-{plan.created}-plate{n}-{plate.color}.gcode"
+        upload(Path(plate.gcode), name)
+        plate.uploaded_as = name
+        planner.save_plan(plan)
     return name
