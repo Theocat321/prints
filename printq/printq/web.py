@@ -4,7 +4,6 @@ import os
 import threading
 import traceback
 import urllib.parse
-import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from shapely import wkt
@@ -12,13 +11,28 @@ from shapely import wkt
 from . import config, planner, printer, store
 from .cli import fmt_time
 
-PALETTE = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#b07aa1", "#9c755f"]
+# Okabe-Ito based: distinct for colour-blind eyes, strong on white. Yellow last (weakest on white).
+PALETTE = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#7B61FF", "#56B4E9", "#CC79A7", "#8C564B",
+           "#2F4F4F", "#F0C020"]
 _state = {"planning": False, "error": None}
 _lock = threading.Lock()
 
 
-def _colour(jid: str) -> str:
-    return PALETTE[zlib.crc32(jid.encode()) % len(PALETTE)]
+def job_colours(plan) -> dict:
+    """One distinct colour per job, in order of first appearance in the plan."""
+    out = {}
+    for plate in (plan.plates if plan else []):
+        for jid in plate.parts:
+            if jid not in out:
+                out[jid] = PALETTE[len(out) % len(PALETTE)]
+    return out
+
+
+def _process_name(path: str) -> str:
+    """'…/shelf-process-1962e3bf.json' -> 'shelf-process'."""
+    stem = os.path.basename(path).removesuffix(".json")
+    head, _, tail = stem.rpartition("-")
+    return head if head and len(tail) == 8 and all(c in "0123456789abcdef" for c in tail) else stem
 
 
 def _path_d(geom) -> str:
@@ -26,38 +40,53 @@ def _path_d(geom) -> str:
     d = []
     for p in polys:
         for ring in [p.exterior, *p.interiors]:
-            pts = list(ring.coords)
-            d.append("M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + " Z")
+            d.append("M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in ring.coords) + " Z")
     return " ".join(d)
 
 
-def plate_svg(plate) -> str:
+def plate_svg(plate, colours=None) -> str:
     W, H = config.BED
+    colours = colours or {}
     parts = []
-    labels = []
     for pl in plate.placements:
         jid = pl["key"].split("#")[0]
         geom = wkt.loads(pl["outline"])
         name = html.escape(plate.names.get(jid, jid))
-        parts.append(f'<path d="{_path_d(geom)}" fill="{_colour(jid)}" fill-opacity="0.75" '
-                     f'stroke="#222" stroke-width="0.4" fill-rule="evenodd"><title>{name}</title></path>')
-        c = geom.representative_point()
-        if geom.area > 600:
-            labels.append(f'<text x="{c.x:.1f}" y="{H - c.y:.1f}" font-size="6" text-anchor="middle">{name}</text>')
+        parts.append(f'<path d="{_path_d(geom)}" fill="{colours.get(jid, PALETTE[0])}" '
+                     f'stroke="#1a1a1a" stroke-width="0.6" fill-rule="evenodd"><title>{name}</title></path>')
     return (f'<svg viewBox="0 0 {W:.0f} {H:.0f}" xmlns="http://www.w3.org/2000/svg" class="plate">'
-            f'<rect x="0" y="0" width="{W:.0f}" height="{H:.0f}" fill="#f4f4f2" stroke="#888"/>'
-            f'<g transform="translate(0,{H:.0f}) scale(1,-1)">{"".join(parts)}</g>{"".join(labels)}</svg>')
+            f'<rect x="0.5" y="0.5" width="{W - 1:.0f}" height="{H - 1:.0f}" rx="4" fill="#fafaf7" stroke="#bbb"/>'
+            f'<g transform="translate(0,{H:.0f}) scale(1,-1)">{"".join(parts)}</g></svg>')
 
 
 CSS = """
-body{font:14px/1.4 -apple-system,system-ui,sans-serif;margin:24px auto;max-width:1100px;color:#222;padding:0 16px}
-h1{font-size:20px;margin:0 0 4px} h2{font-size:16px;margin:28px 0 8px}
-.muted{color:#777} .warn{color:#b3261e;font-weight:600} .ok{color:#2e7d32}
-table{border-collapse:collapse;width:100%} td,th{padding:4px 8px;border-bottom:1px solid #eee;text-align:left}
-.plates{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
-.card{border:1px solid #ddd;border-radius:8px;padding:12px} .card.printed{opacity:.45}
-.plate{width:100%;height:auto} form{display:inline} button{cursor:pointer;padding:4px 10px}
-.tag{display:inline-block;background:#eef;border-radius:4px;padding:0 6px;margin-right:4px;font-size:12px}
+:root{color-scheme: light}
+html,body{background:#fff;color:#1d1d1f}
+body{font:15px/1.45 -apple-system,system-ui,sans-serif;margin:32px auto;max-width:980px;padding:0 20px}
+h1{font-size:22px;margin:0 0 6px} h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:#555;margin:36px 0 10px}
+a{color:#0063c6} code{background:#f2f2f2;padding:1px 5px;border-radius:4px}
+.muted{color:#6e6e73} .warn{color:#b3261e;font-weight:600} .ok{color:#1b7f3b}
+.status{display:inline-block;padding:4px 10px;border-radius:999px;background:#f2f2f2;font-size:14px}
+.status.printing{background:#e7f3ea;color:#1b5e20}
+table{border-collapse:collapse;width:100%} td,th{padding:8px 10px;border-bottom:1px solid #ececec;text-align:left;vertical-align:middle}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#6e6e73;font-weight:600}
+.swatch{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.25)}
+button{cursor:pointer;padding:6px 12px;border:1px solid #c7c7cc;border-radius:8px;background:#fff;color:#1d1d1f;font:inherit;font-size:14px}
+button:hover{background:#f5f5f7} button.primary{background:#0071e3;border-color:#0071e3;color:#fff} button.primary:hover{background:#0062c4}
+input{font:inherit;font-size:14px;padding:5px 8px;border:1px solid #c7c7cc;border-radius:8px;background:#fff;color:#1d1d1f}
+form{display:inline}
+ol.todo{list-style:none;padding:0;margin:14px 0 0;counter-reset:none}
+ol.todo li{display:grid;grid-template-columns:44px 170px 1fr auto;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid #ececec}
+ol.todo li .num{width:34px;height:34px;border-radius:50%;background:#1d1d1f;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+ol.todo li.next .num{background:#0071e3}
+ol.todo li.printed{opacity:.5} ol.todo li.printed .num{background:#1b7f3b}
+ol.todo li.printed .title{text-decoration:line-through}
+.plate{width:170px;height:auto;display:block}
+.title{font-weight:650;font-size:16px} .meta{color:#444;margin:2px 0 6px}
+.legend span{display:inline-block;margin:2px 12px 2px 0;font-size:14px}
+.tag{display:inline-block;border-radius:6px;padding:1px 8px;margin-left:6px;font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3}
+.tag.night{background:#1e1b4b;color:#fff} .tag.next{background:#0071e3;color:#fff} .tag.up{background:#e7f3ea;color:#1b5e20}
+.actions{display:flex;flex-direction:column;gap:6px;align-items:stretch}
 """
 
 
@@ -65,9 +94,38 @@ def _printer_line() -> str:
     try:
         st = printer.status()
     except printer.PrinterError as e:
-        return f'<span class="warn">{html.escape(str(e))}</span>'
+        return f'<span class="status warn">{html.escape(str(e))}</span>'
+    state = str(st["state"])
     pct = "" if st["progress"] in (None, 0) else f" {st['progress'] * 100:.0f}%"
-    return f"Printer: <b>{html.escape(str(st['state']))}</b>{pct} {html.escape(st['filename'] or '')}"
+    return (f"<span class='status {html.escape(state)}'>Printer: <b>{html.escape(state)}</b>{pct} "
+            f"{html.escape(st['filename'] or '')}</span>")
+
+
+def _plate_item(p, plan, colours, is_next) -> str:
+    grams = "-" if p.grams is None else f"{p.grams:.0f} g"
+    tags = []
+    if p.printed:
+        tags.append("<span class='tag up'>printed</span>")
+    elif is_next:
+        tags.append("<span class='tag next'>next</span>")
+    if p.overnight and not p.printed:
+        tags.append("<span class='tag night'>overnight</span>")
+    if p.uploaded_as and not p.printed:
+        tags.append("<span class='tag up'>on printer</span>")
+    legend = "".join(
+        f"<span><i class='swatch' style='background:{colours.get(j, PALETTE[0])}'></i>"
+        f"{html.escape(p.names[j])} ×{c}</span>" for j, c in p.parts.items())
+    warn = f"<div class='warn'>⚠ {html.escape(p.spool_warning)}</div>" if p.spool_warning and not p.printed else ""
+    actions = "" if p.printed else (
+        f"<form method='post' action='/send/{plan.created}/{p.n}'>"
+        f"<button class='{'primary' if is_next else ''}'>Send to printer</button></form>"
+        f"<form method='post' action='/done/{plan.created}/{p.n}'><button>Mark printed</button></form>")
+    cls = "printed" if p.printed else ("next" if is_next else "")
+    return (f"<li class='{cls}'><div class='num'>{'✓' if p.printed else p.n}</div>{plate_svg(p, colours)}"
+            f"<div><div class='title'>Plate {p.n}{''.join(tags)}</div>"
+            f"<div class='meta'>{fmt_time(p.seconds)} · {grams} · {html.escape(p.color)} · "
+            f"{html.escape(_process_name(p.process))}</div><div class='legend'>{legend}</div>{warn}</div>"
+            f"<div class='actions'>{actions}</div></li>")
 
 
 def render_index() -> str:
@@ -78,37 +136,21 @@ def render_index() -> str:
         plan = planner.load_plan()
     except (ValueError, TypeError, KeyError) as e:
         plan, plan_error = None, f"plan file unreadable ({type(e).__name__}) - press Re-plan"
-    out = [f"<!doctype html><html><head><meta charset='utf-8'><title>printq</title><style>{CSS}</style>"]
+    colours = job_colours(plan)
+    for j in jobs:  # jobs not in the plan yet still get a colour
+        colours.setdefault(j.id, PALETTE[len(colours) % len(PALETTE)])
+
+    out = ["<!doctype html><html><head><meta charset='utf-8'><meta name='color-scheme' content='light'>"
+           f"<title>printq</title><style>{CSS}</style>"]
     if _state["planning"]:
         out.append("<meta http-equiv='refresh' content='3'>")
-    out.append("</head><body><h1>printq — K2 SE queue</h1>")
+    out.append("</head><body><h1>printq · K2 SE queue</h1>")
     out.append(f"<div>{_printer_line()}</div>")
     if _state["error"]:
         out.append(f"<p class='warn'>Last plan failed: {html.escape(_state['error'])}</p>")
 
-    out.append("<h2>Spools</h2>")
-    out.append(" ".join(f"<span class='tag'>{html.escape(c)}: {g:.0f} g</span>" for c, g in spools.items())
-               or "<span class='muted'>none set</span>")
-    out.append("<form method='post' action='/spool' style='margin-left:12px'>"
-               "<input name='color' placeholder='colour' value='white' size='8'> "
-               "<input name='grams' placeholder='grams left' size='8'> <button>Set</button></form>")
-
-    out.append(f"<h2>Queue ({sum(j.remaining for j in jobs)} parts)</h2>")
-    if jobs:
-        out.append("<table><tr><th>part</th><th>left</th><th>colour</th><th>process</th><th>due</th>"
-                   "<th>added by</th><th></th></tr>")
-        for j in jobs:
-            out.append(
-                f"<tr><td>{html.escape(j.name)}<br><span class='muted'>{html.escape(j.note)}</span></td>"
-                f"<td>{j.remaining}/{j.qty}</td><td>{html.escape(j.color)}</td>"
-                f"<td>{html.escape(os.path.basename(j.process))}</td><td>{html.escape(j.due or '-')}</td>"
-                f"<td>{html.escape(j.added_by)}</td>"
-                f"<td><form method='post' action='/rm/{j.id}'><button>remove</button></form></td></tr>")
-        out.append("</table>")
-    else:
-        out.append("<p class='muted'>Empty. Add with <code>printq add part.stl --qty 2 --color white</code></p>")
-
-    out.append("<h2>Plan</h2>")
+    # --- plan first: it is the to-do list
+    out.append("<h2>Print order</h2>")
     if plan_error:
         out.append(f"<p class='warn'>{html.escape(plan_error)}</p>")
     if _state["planning"]:
@@ -117,28 +159,39 @@ def render_index() -> str:
         out.append("<form method='post' action='/plan'><button>Re-plan + slice</button></form>")
     if plan and plan.plates:
         todo = [p for p in plan.plates if not p.printed]
-        tot_s = sum(p.seconds or 0 for p in todo)
-        tot_g = sum(p.grams or 0 for p in todo)
-        out.append(f" <span class='muted'>plan {plan.created}: {len(todo)} plates to go, "
-                   f"{fmt_time(tot_s)}, {tot_g:.0f} g</span><div class='plates' style='margin-top:12px'>")
+        out.append(f" <span class='muted'>{len(todo)} of {len(plan.plates)} plates to go · "
+                   f"{fmt_time(sum(p.seconds or 0 for p in todo))} · "
+                   f"{sum(p.grams or 0 for p in todo):.0f} g</span><ol class='todo'>")
+        first = todo[0].n if todo else None
         for p in plan.plates:
-            parts = ", ".join(f"{html.escape(p.names[j])} ×{c}" for j, c in p.parts.items())
-            grams = "-" if p.grams is None else f"{p.grams:.0f} g"
-            flags = []
-            if p.overnight:
-                flags.append("<span class='tag'>overnight</span>")
-            if p.uploaded_as:
-                flags.append(f"<span class='tag ok'>on printer: {html.escape(p.uploaded_as)}</span>")
-            warn = f"<div class='warn'>{html.escape(p.spool_warning)}</div>" if p.spool_warning else ""
-            buttons = "" if p.printed else (
-                f"<form method='post' action='/send/{plan.created}/{p.n}'><button>Send to printer</button></form> "
-                f"<form method='post' action='/done/{plan.created}/{p.n}'><button>Mark printed</button></form>")
+            out.append(_plate_item(p, plan, colours, p.n == first))
+        out.append("</ol>")
+    elif not plan_error:
+        out.append(" <span class='muted'>no plan yet</span>")
+
+    out.append(f"<h2>Queue · {sum(j.remaining for j in jobs)} parts</h2>")
+    if jobs:
+        out.append("<table><tr><th>part</th><th>left</th><th>colour</th><th>process</th><th>due</th>"
+                   "<th>added by</th><th></th></tr>")
+        for j in jobs:
+            note = f"<div class='muted'>{html.escape(j.note)}</div>" if j.note else ""
             out.append(
-                f"<div class='card{' printed' if p.printed else ''}'><b>Plate {p.n}</b> · {html.escape(p.color)} · "
-                f"{html.escape(os.path.basename(p.process))}<br>{fmt_time(p.seconds)} · {grams} "
-                f"{''.join(flags)}{warn}{plate_svg(p)}<div class='muted'>{parts}</div>{buttons}</div>")
-        out.append("</div>")
-    out.append("<p class='muted' style='margin-top:24px'>Uploads only — start prints on the printer screen.</p>")
+                f"<tr><td><i class='swatch' style='background:{colours[j.id]}'></i>{html.escape(j.name)}{note}</td>"
+                f"<td>{j.remaining}/{j.qty}</td><td>{html.escape(j.color)}</td>"
+                f"<td>{html.escape(_process_name(j.process))}</td><td>{html.escape(j.due or '-')}</td>"
+                f"<td class='muted'>{html.escape(j.added_by)}</td>"
+                f"<td><form method='post' action='/rm/{j.id}'><button>remove</button></form></td></tr>")
+        out.append("</table>")
+    else:
+        out.append("<p class='muted'>Empty. Add with <code>printq add part.stl --qty 2 --color white</code></p>")
+
+    out.append("<h2>Spools</h2>")
+    out.append(" ".join(f"<span class='status'>{html.escape(c)}: {g:.0f} g</span>" for c, g in spools.items())
+               or "<span class='muted'>none set - plan can't warn about running out</span>")
+    out.append(" <form method='post' action='/spool' style='margin-left:12px'>"
+               "<input name='color' value='white' size='8'> "
+               "<input name='grams' placeholder='grams left' size='9'> <button>Set</button></form>")
+    out.append("<p class='muted' style='margin-top:32px'>Uploads only. Start prints on the printer screen.</p>")
     out.append("</body></html>")
     return "".join(out)
 
