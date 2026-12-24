@@ -81,47 +81,75 @@ ol.todo li .num{width:34px;height:34px;border-radius:50%;background:#1d1d1f;colo
 ol.todo li.next .num{background:#0071e3}
 ol.todo li.printed{opacity:.5} ol.todo li.printed .num{background:#1b7f3b}
 ol.todo li.printed .title{text-decoration:line-through}
+ol.todo li.printing{background:#f0f9f2;border-radius:10px} ol.todo li.printing .num{background:#1b7f3b}
 .plate{width:170px;height:auto;display:block}
 .title{font-weight:650;font-size:16px} .meta{color:#444;margin:2px 0 6px}
 .legend span{display:inline-block;margin:2px 12px 2px 0;font-size:14px}
 .tag{display:inline-block;border-radius:6px;padding:1px 8px;margin-left:6px;font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3}
-.tag.night{background:#1e1b4b;color:#fff} .tag.next{background:#0071e3;color:#fff} .tag.up{background:#e7f3ea;color:#1b5e20}
+.tag.night{background:#1e1b4b;color:#fff} .tag.printing{background:#1b7f3b;color:#fff} .tag.next{background:#0071e3;color:#fff} .tag.up{background:#e7f3ea;color:#1b5e20}
 .actions{display:flex;flex-direction:column;gap:6px;align-items:stretch}
 """
 
 
-def _printer_line() -> str:
+def _printer_status():
     try:
-        st = printer.status()
+        return printer.status(), None
     except printer.PrinterError as e:
-        return f'<span class="status warn">{html.escape(str(e))}</span>'
+        return None, str(e)
+
+
+def _printer_line(st, err) -> str:
+    if st is None:
+        return f'<span class="status warn">{html.escape(err)}</span>'
     state = str(st["state"])
     pct = "" if st["progress"] in (None, 0) else f" {st['progress'] * 100:.0f}%"
     return (f"<span class='status {html.escape(state)}'>Printer: <b>{html.escape(state)}</b>{pct} "
             f"{html.escape(st['filename'] or '')}</span>")
 
 
-def _plate_item(p, plan, colours, is_next) -> str:
+def _is_printing(p, st) -> bool:
+    if p.printed:
+        return False
+    if p.printing:
+        return True
+    return bool(st and p.uploaded_as and st.get("state") == "printing" and st.get("filename") == p.uploaded_as)
+
+
+def _plate_item(p, plan, colours, is_next, st) -> str:
     grams = "-" if p.grams is None else f"{p.grams:.0f} g"
+    printing = _is_printing(p, st)
     tags = []
     if p.printed:
         tags.append("<span class='tag up'>printed</span>")
+    elif printing:
+        pct = ""
+        if st and st.get("state") == "printing" and st.get("progress"):
+            pct = f" {st['progress'] * 100:.0f}%"
+        tags.append(f"<span class='tag printing'>printing{pct}</span>")
     elif is_next:
         tags.append("<span class='tag next'>next</span>")
     if p.overnight and not p.printed:
         tags.append("<span class='tag night'>overnight</span>")
-    if p.uploaded_as and not p.printed:
+    if p.uploaded_as and not p.printed and not printing:
         tags.append("<span class='tag up'>on printer</span>")
     legend = "".join(
         f"<span><i class='swatch' style='background:{colours.get(j, PALETTE[0])}'></i>"
         f"{html.escape(p.names[j])} ×{c}</span>" for j, c in p.parts.items())
     warn = f"<div class='warn'>⚠ {html.escape(p.spool_warning)}</div>" if p.spool_warning and not p.printed else ""
-    actions = "" if p.printed else (
-        f"<form method='post' action='/send/{plan.created}/{p.n}'>"
-        f"<button class='{'primary' if is_next else ''}'>Send to printer</button></form>"
-        f"<form method='post' action='/done/{plan.created}/{p.n}'><button>Mark printed</button></form>")
-    cls = "printed" if p.printed else ("next" if is_next else "")
-    return (f"<li class='{cls}'><div class='num'>{'✓' if p.printed else p.n}</div>{plate_svg(p, colours)}"
+    done_btn = (f"<form method='post' action='/done/{plan.created}/{p.n}'>"
+                f"<button class='{'primary' if printing else ''}'>Mark printed</button></form>")
+    if p.printed:
+        actions = ""
+    elif printing:
+        actions = done_btn
+    else:
+        actions = (f"<form method='post' action='/send/{plan.created}/{p.n}'>"
+                   f"<button class='{'primary' if is_next else ''}'>Send to printer</button></form>"
+                   f"<form method='post' action='/printing/{plan.created}/{p.n}'><button>Mark printing</button></form>"
+                   + done_btn)
+    cls = "printed" if p.printed else ("printing" if printing else ("next" if is_next else ""))
+    num = "✓" if p.printed else ("▶" if printing else p.n)
+    return (f"<li class='{cls}'><div class='num'>{num}</div>{plate_svg(p, colours)}"
             f"<div><div class='title'>Plate {p.n}{''.join(tags)}</div>"
             f"<div class='meta'>{fmt_time(p.seconds)} · {grams} · {html.escape(p.color)} · "
             f"{html.escape(_process_name(p.process))}</div><div class='legend'>{legend}</div>{warn}</div>"
@@ -145,7 +173,8 @@ def render_index() -> str:
     if _state["planning"]:
         out.append("<meta http-equiv='refresh' content='3'>")
     out.append("</head><body><h1>printq · K2 SE queue</h1>")
-    out.append(f"<div>{_printer_line()}</div>")
+    st, st_err = _printer_status()
+    out.append(f"<div>{_printer_line(st, st_err)}</div>")
     if _state["error"]:
         out.append(f"<p class='warn'>Last plan failed: {html.escape(_state['error'])}</p>")
 
@@ -159,12 +188,13 @@ def render_index() -> str:
         out.append("<form method='post' action='/plan'><button>Re-plan + slice</button></form>")
     if plan and plan.plates:
         todo = [p for p in plan.plates if not p.printed]
+        waiting = [p for p in todo if not _is_printing(p, st)]
         out.append(f" <span class='muted'>{len(todo)} of {len(plan.plates)} plates to go · "
                    f"{fmt_time(sum(p.seconds or 0 for p in todo))} · "
                    f"{sum(p.grams or 0 for p in todo):.0f} g</span><ol class='todo'>")
-        first = todo[0].n if todo else None
+        first = waiting[0].n if waiting else None
         for p in plan.plates:
-            out.append(_plate_item(p, plan, colours, p.n == first))
+            out.append(_plate_item(p, plan, colours, p.n == first, st))
         out.append("</ol>")
     elif not plan_error:
         out.append(" <span class='muted'>no plan yet</span>")
@@ -266,7 +296,7 @@ class Handler(BaseHTTPRequestHandler):
             form = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(length).decode()).items()}
             parts = self.path.strip("/").split("/")
             action, plan_id, n = parts[0], None, None
-            if action in ("send", "done") and len(parts) in (2, 3):
+            if action in ("send", "done", "printing") and len(parts) in (2, 3):
                 plan_id = parts[1] if len(parts) == 3 else None
                 n = int(parts[-1])
             if parts == ["plan"]:
@@ -278,6 +308,8 @@ class Handler(BaseHTTPRequestHandler):
                 store.set_spool(form["color"], grams)
             elif action == "send" and n is not None:
                 printer.send_plate(n, plan_id=plan_id)
+            elif action == "printing" and n is not None:
+                planner.start_plate(n, plan_id=plan_id)
             elif action == "done" and n is not None:
                 planner.complete_plate(n, plan_id=plan_id)
             elif action == "rm" and len(parts) == 2:

@@ -32,6 +32,7 @@ class Plate:
     spool_warning: str | None = None
     printed: bool = False
     uploaded_as: str | None = None
+    printing: bool = False
 
 
 @dataclasses.dataclass
@@ -167,4 +168,17 @@ def complete_plate(n: int, plan_id: str | None = None) -> None:
             raise ValueError(f"plate {n} already marked printed")
         store.mark_many(plate.parts)
         plate.printed = True
+        plate.printing = False
+        save_plan(plan)
+
+
+def start_plate(n: int, plan_id: str | None = None) -> None:
+    """Mark plate n as the one on the printer now (only one at a time)."""
+    with plan_lock():
+        plan = load_plan()
+        plate = get_plate(plan, n, plan_id)
+        if plate.printed:
+            raise ValueError(f"plate {n} already marked printed")
+        for p in plan.plates:
+            p.printing = p is plate
         save_plan(plan)

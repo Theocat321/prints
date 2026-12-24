@@ -34,6 +34,8 @@ def fmt_plan(plan) -> str:
         flags = []
         if p.printed:
             flags.append("PRINTED")
+        elif p.printing:
+            flags.append("PRINTING")
         if p.overnight:
             flags.append("overnight")
         if p.spool_warning:
@@ -72,6 +74,10 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--plate", type=int, help="mark every part on plate N of the current plan printed")
     d.add_argument("--plan", help="refuse unless this plan id is current")
 
+    pr = sub.add_parser("printing", help="mark plate N as on the printer now")
+    pr.add_argument("--plate", type=int, required=True)
+    pr.add_argument("--plan", help="refuse unless this plan id is current")
+
     pl = sub.add_parser("plan", help="pack + slice the queue into plates")
     pl.add_argument("--no-slice", action="store_true", help="pack only (fast)")
 
@@ -107,6 +113,9 @@ def run(args) -> None:
             print(f"{j.id} {j.name}: {j.remaining} left")
         else:
             raise ValueError("give a job id or --plate N")
+    elif args.cmd == "printing":
+        planner.start_plate(args.plate, plan_id=args.plan)
+        print(f"plate {args.plate} marked printing")
     elif args.cmd == "plan":
         print(fmt_plan(planner.make_plan(do_slice=not args.no_slice)))
     elif args.cmd == "send":
