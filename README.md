@@ -14,6 +14,10 @@ code (Python, manifold3d), checked to print without supports, and exported as ST
 | [`k2se-spool-holder/`](k2se-spool-holder/) | Side spool holder for the K2 SE (TimD, CC BY), x3 | 138 x 190 x 35 mm | white |
 | [`shoe-shelf/`](shoe-shelf/) | All-printed raised shoe shelf | 500 x 400 x 200 mm | any PLA |
 
+## Tools
+
+- [`printq/`](printq/): shared print queue for all sessions. It packs parts onto as few plates as possible, slices them with Orca, and uploads to the K2 SE without starting anything. Web page at http://127.0.0.1:7431.
+
 ## Layout of a model folder
 
 - `out/`: printable pieces (`.stl`, `.3mf`), review renders, sliced plates (`gcode-*/`) and
