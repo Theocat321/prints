@@ -19,10 +19,11 @@ def mesh_footprint(mesh: trimesh.Trimesh):
     May be a MultiPolygon for parts with several separate bodies.
     """
     tri = mesh.triangles[:, :, :2] - mesh.bounds[0][:2]
-    area = np.abs(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]))
+    a, b = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    area = np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0])
     tri = tri[area > 1e-9]
     polys = shapely.polygons(np.concatenate([tri, tri[:, :1]], axis=1))
-    fp = shapely.union_all(shapely.buffer(polys, 0.01, join_style="mitre"))
+    fp = shapely.union_all(polys).buffer(0.05, join_style="mitre").buffer(-0.05, join_style="mitre")
     return fp.simplify(0.2)
 
 
