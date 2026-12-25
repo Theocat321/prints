@@ -26,7 +26,7 @@ def _curl(args: list[str], timeout: int = 15) -> dict:
 
 def upload(gcode: Path, name: str) -> None:
     gcode = Path(gcode)
-    _curl(["-F", f"file=@{gcode};filename={name}", f"{config.MOONRAKER}/server/files/upload"], timeout=300)
+    _curl(["-F", f"file=@{gcode};filename={name}", f"{config.MOONRAKER}/server/files/upload"], timeout=1800)  # slow Wi-Fi: 13 MB took >5 min
     meta = _curl([f"{config.MOONRAKER}/server/files/metadata?filename={urllib.parse.quote(name)}"])
     size = meta.get("result", {}).get("size")
     if size != gcode.stat().st_size:
