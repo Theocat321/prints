@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from shapely import wkt
 
-from . import config, planner, printer, store
+from . import config, mockup, planner, printer, store
 from .cli import fmt_time
 
 # Okabe-Ito based: distinct for colour-blind eyes, strong on white. Yellow last (weakest on white).
@@ -69,7 +69,7 @@ def plate_svg(plate, colours=None) -> str:
 CSS = """
 :root{color-scheme: light}
 html,body{background:#fff;color:#1d1d1f}
-body{font:15px/1.45 -apple-system,system-ui,sans-serif;margin:32px auto;max-width:980px;padding:0 20px}
+body{font:15px/1.45 -apple-system,system-ui,sans-serif;margin:32px auto;max-width:1120px;padding:0 20px}
 h1{font-size:22px;margin:0 0 6px} h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:#555;margin:36px 0 10px}
 a{color:#0063c6} code{background:#f2f2f2;padding:1px 5px;border-radius:4px}
 .muted{color:#6e6e73} .warn{color:#b3261e;font-weight:600} .ok{color:#1b7f3b}
@@ -83,13 +83,17 @@ button:hover{background:#f5f5f7} button.primary{background:#0071e3;border-color:
 input{font:inherit;font-size:14px;padding:5px 8px;border:1px solid #c7c7cc;border-radius:8px;background:#fff;color:#1d1d1f}
 form{display:inline}
 ol.todo{list-style:none;padding:0;margin:14px 0 0;counter-reset:none}
-ol.todo li{display:grid;grid-template-columns:44px 170px 1fr auto;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid #ececec}
+ol.todo li{display:grid;grid-template-columns:44px 150px 150px 1fr auto;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid #ececec}
 ol.todo li .num{width:34px;height:34px;border-radius:50%;background:#1d1d1f;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
 ol.todo li.next .num{background:#0071e3}
 ol.todo li.printed{opacity:.5} ol.todo li.printed .num{background:#1b7f3b}
 ol.todo li.printed .title{text-decoration:line-through}
 ol.todo li.printing{background:#f0f9f2;border-radius:10px} ol.todo li.printing .num{background:#1b7f3b}
-.plate{width:170px;height:auto;display:block}
+.plate{width:150px;height:auto;display:block}
+.iso{width:150px;height:146px;display:block;border-radius:4px;background:#f3f4f6;cursor:zoom-in;object-fit:cover}
+#viewer{position:fixed;inset:0;background:rgba(20,20,25,.55);display:none;align-items:center;justify-content:center;z-index:9}
+#viewer.open{display:flex} #viewer .box{background:#fff;border-radius:14px;padding:10px;position:relative}
+#viewer canvas{display:block;border-radius:8px} #viewer .x{position:absolute;top:14px;right:16px}
 .title{font-weight:650;font-size:16px} .meta{color:#444;margin:2px 0 6px}
 .legend span{display:inline-block;margin:2px 14px 2px 0} .legend span.obj{font-weight:400;font-size:13px;color:#444}
 .tag{display:inline-block;border-radius:6px;padding:1px 8px;margin-left:6px;font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3}
@@ -102,6 +106,78 @@ ol.todo li.printing{background:#f0f9f2;border-radius:10px} ol.todo li.printing .
 .note{margin-top:4px;padding:3px 8px;background:#fff7e0;border-left:3px solid #E69F00;border-radius:4px;font-size:14px}
 .actions{display:flex;flex-direction:column;gap:6px;align-items:stretch}
 .arrows{display:flex;gap:6px} .arrows form{flex:1} .arrows button{width:100%;padding:4px 0}
+"""
+
+
+VIEWER_HTML = r"""
+<div id="viewer"><div class="box"><button class="x" onclick="closeViewer()">close</button><div id="vcanvas"></div>
+<div class="muted" style="padding:6px 4px 0">drag to rotate · scroll to zoom · front of the bed is towards you</div></div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+const BED = [220, 215], loader = new GLTFLoader(), cache = {};
+
+function makeScene(gltf) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xf3f4f6);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(-150, 320, 260); scene.add(sun);
+  // bed: printer coords are Z-up (x right, y back); three.js is Y-up, so turn the model -90 deg about X
+  const root = new THREE.Group(); root.rotation.x = -Math.PI / 2; scene.add(root);
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(BED[0], BED[1], 2),
+    new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: .9 }));
+  bed.position.set(BED[0] / 2, BED[1] / 2, -1); root.add(bed);
+  const grid = new THREE.GridHelper(220, 11, 0x555a63, 0x44484f); grid.rotation.x = Math.PI / 2;
+  grid.position.set(110, 107.5, 0.05); root.add(grid);
+  const model = gltf.scene.clone(true);
+  // GLB from trimesh has no normals: flat shading lights each face from its own geometry
+  model.traverse(o => { if (o.isMesh) { o.material = new THREE.MeshStandardMaterial({
+    color: o.material.color, roughness: .55, metalness: 0, flatShading: true }); } });
+  root.add(model);
+  return scene;
+}
+function makeCamera(aspect, scene) {
+  // slicer-style default view from the front and above (bed front edge nearest), framed to fit
+  const cam = new THREE.PerspectiveCamera(35, aspect, 1, 5000);
+  const sphere = new THREE.Box3().setFromObject(scene).getBoundingSphere(new THREE.Sphere());
+  const dir = new THREE.Vector3(0, 0.78, 0.63).normalize();
+  const fov = THREE.MathUtils.degToRad(35) / 2, fit = Math.min(fov, Math.atan(Math.tan(fov) * aspect));
+  cam.position.copy(sphere.center).addScaledVector(dir, sphere.radius / Math.sin(fit) * 0.92);
+  cam.lookAt(sphere.center); cam.userData.target = sphere.center.clone();
+  return cam;
+}
+function load(url) { return cache[url] ??= loader.loadAsync(url); }
+
+const thumb = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+thumb.setSize(300, 292);
+for (const img of document.querySelectorAll("img.iso")) {
+  try {
+    const gltf = await load(img.dataset.glb);
+    const sc = makeScene(gltf); thumb.render(sc, makeCamera(300 / 292, sc));
+    img.src = thumb.domElement.toDataURL("image/png");
+  } catch (e) { img.alt = "3D unavailable"; }
+  img.onclick = () => openViewer(img.dataset.glb);
+}
+let live = null;
+async function openViewer(url) {
+  const gltf = await load(url);
+  const w = Math.min(900, innerWidth - 60), h = Math.min(640, innerHeight - 120);
+  const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(w, h);
+  const box = document.getElementById("vcanvas"); box.innerHTML = ""; box.appendChild(r.domElement);
+  const scene = makeScene(gltf), cam = makeCamera(w / h, scene);
+  const ctl = new OrbitControls(cam, r.domElement); ctl.target.copy(cam.userData.target); ctl.update();
+  document.getElementById("viewer").classList.add("open");
+  live = { r, stop: false };
+  const tick = () => { if (live?.r !== r || live.stop) return; ctl.update(); r.render(scene, cam); requestAnimationFrame(tick); };
+  tick();
+}
+window.closeViewer = () => { if (live) { live.stop = true; live.r.dispose(); live = null; }
+  document.getElementById("viewer").classList.remove("open"); };
+document.getElementById("viewer").addEventListener("click", e => { if (e.target.id === "viewer") closeViewer(); });
+</script>
 """
 
 
@@ -197,7 +273,9 @@ def _plate_item(p, plan, colours, is_next, st, pos) -> str:
                    + done_btn + arrows)
     cls = "printed" if p.printed else ("printing" if printing else ("next" if is_next else ""))
     num = "✓" if p.printed else ("▶" if printing else pos)
-    return (f"<li class='{cls}' data-plate='{p.n}'><div class='num'>{num}</div>{plate_svg(p, colours)}"
+    iso = (f"<img class='iso' data-glb='/plate/{plan.created}/{p.n}.glb' alt='3D view of plate {p.n}' "
+           f"title='click to rotate in 3D'>")
+    return (f"<li class='{cls}' data-plate='{p.n}'><div class='num'>{num}</div>{plate_svg(p, colours)}{iso}"
             f"<div><div class='title legend'>{legend}{''.join(tags)}</div>"
             f"<div class='meta'>{fmt_time(p.seconds)} · {grams} · {html.escape(p.color)} · "
             f"{html.escape(_process_name(p.process))} <span class='muted'>· plate {p.n}</span></div>{warn}</div>"
@@ -276,6 +354,7 @@ def render_index() -> str:
                "<input name='color' value='white' size='8'> "
                "<input name='grams' placeholder='grams left' size='9'> <button>Set</button></form>")
     out.append("<p class='muted' style='margin-top:32px'>Uploads only. Start prints on the printer screen.</p>")
+    out.append(VIEWER_HTML)
     out.append("</body></html>")
     return "".join(out)
 
@@ -334,8 +413,21 @@ class Handler(BaseHTTPRequestHandler):
         if not self._allowed(post=False):
             return self._send(403, "forbidden", "text/plain")
         try:
+            parts = self.path.strip("/").split("/")
             if self.path in ("/", "/index.html"):
                 self._send(200, render_index())
+            elif len(parts) == 3 and parts[0] == "plate" and parts[2].endswith(".glb"):
+                plan = planner.load_plan()
+                if plan is None or plan.created != parts[1]:
+                    return self._send(404, "plan changed", "text/plain")
+                plate = planner.get_plate(plan, int(parts[2][:-4]))
+                data = mockup.plate_glb(plan, plate, job_colours(plan), PALETTE)
+                self.send_response(200)
+                self.send_header("Content-Type", "model/gltf-binary")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "max-age=86400")
+                self.end_headers()
+                self.wfile.write(data)
             else:
                 self._send(404, "not found", "text/plain")
         except Exception as e:

@@ -73,6 +73,24 @@ def object_outlines(path) -> list:
     return out
 
 
+def object_heights(path) -> dict:
+    """{object name: highest layer Z it is printed on}, from ;Z: markers and EXCLUDE_OBJECT_START/END."""
+    heights: dict[str, float] = {}
+    z, obj = 0.0, None
+    with open(path, errors="replace") as fh:
+        for line in fh:
+            if line.startswith(";Z:"):
+                z = float(line[3:])
+                if obj:
+                    heights[obj] = max(heights.get(obj, 0.0), z)
+            elif line.startswith("EXCLUDE_OBJECT_START NAME="):
+                obj = re.sub(r"(\.stl)?_id_\d+_copy_\d+$", "", line.split("=", 1)[1].strip())
+                heights[obj] = max(heights.get(obj, 0.0), z)
+            elif line.startswith("EXCLUDE_OBJECT_END"):
+                obj = None
+    return heights
+
+
 def slice_plate(stl: Path, process: Path, outdir: Path) -> SliceResult:
     outdir.mkdir(parents=True, exist_ok=True)
     cmd = [
