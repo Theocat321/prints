@@ -97,3 +97,18 @@ def test_cli_set_left(cube, capsys):
     j = store.add_job(cube((10, 10, 10)), 4, "white")
     cli.main(["set", j.id, "--left", "0"])
     assert store.get_job(j.id).remaining == 0
+
+
+def test_set_color_and_process(cube, tmp_path):
+    proc = tmp_path / "p.json"
+    proc.write_text('{"layer_height": "0.2"}')
+    j = store.add_job(cube((10, 10, 10)), 1, "white")
+    store.update_job(j.id, color="Black", process=proc)
+    k = store.get_job(j.id)
+    assert k.color == "black" and open(k.process).read() == proc.read_text()
+
+
+def test_cli_set_color(cube):
+    j = store.add_job(cube((10, 10, 10)), 1, "white")
+    cli.main(["set", j.id, "--color", "black"])
+    assert store.get_job(j.id).color == "black"

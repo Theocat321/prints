@@ -151,6 +151,20 @@ def set_remaining(jid: str, remaining: int) -> Job:
     raise KeyError(f"no job {jid}")
 
 
+def update_job(jid: str, color: str | None = None, process=None) -> Job:
+    """Change colour and/or process; the job keeps its id, so it keeps its place in the order."""
+    new_process = _copy_process(process) if process else None
+    with _locked() as db:
+        for j in db["jobs"]:
+            if j["id"] == jid:
+                if color:
+                    j["color"] = color.lower()
+                if new_process:
+                    j["process"] = new_process
+                return Job(**j)
+    raise KeyError(f"no job {jid}")
+
+
 def mark_many(counts: dict[str, int]) -> None:
     """Count down several jobs in one transaction; jobs removed meanwhile are skipped."""
     with _locked() as db:
