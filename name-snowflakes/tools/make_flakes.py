@@ -13,7 +13,9 @@ OUT = Path(__file__).resolve().parents[1] / "out"
 
 def main():
     OUT.mkdir(exist_ok=True)
-    fig, axes = plt.subplots(2, 4, figsize=(16, 8.5))
+    cols = 3
+    rows = -(-len(NAMES) // cols)
+    fig, axes = plt.subplots(rows, cols, figsize=(4 * cols, 4.25 * rows))
     for name, ax in zip(NAMES, axes.flat):
         to_trimesh(build_flake(name)).export(OUT / f"flake-{name.lower()}.stl")
         for poly in flake_outline(name).to_polygons():

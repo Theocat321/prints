@@ -12,7 +12,7 @@ from manifold3d import CrossSection, FillRule, JoinType, Manifold
 from matplotlib.font_manager import FontProperties
 from matplotlib.textpath import TextPath
 
-NAMES = ["Amelia", "Alice", "Callum", "Jess", "Adam", "Tom", "Jake", "Tierney"]
+NAMES = ["Amelia", "Alice", "Callum", "Jess", "Adam", "Tom", "Jake", "Tierney", "Liv"]
 FONT = "/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf"
 
 FLAKE_MM = 70.0          # tip to tip
