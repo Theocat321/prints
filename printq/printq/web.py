@@ -82,6 +82,9 @@ button{cursor:pointer;padding:6px 12px;border:1px solid #c7c7cc;border-radius:8p
 button:hover{background:#f5f5f7} button.primary{background:#0071e3;border-color:#0071e3;color:#fff} button.primary:hover{background:#0062c4}
 input{font:inherit;font-size:14px;padding:5px 8px;border:1px solid #c7c7cc;border-radius:8px;background:#fff;color:#1d1d1f}
 form{display:inline}
+.toggles{display:flex;gap:18px;margin:12px 0 0;font-size:14px;color:#444} .toggles input{vertical-align:-1px}
+ol.todo.hide-printed li.printed{display:none}
+ol.todo.compact li{grid-template-columns:44px 1fr auto;padding:8px 0} ol.todo.compact .plate,ol.todo.compact .iso{display:none}
 ol.todo{list-style:none;padding:0;margin:14px 0 0;counter-reset:none}
 ol.todo li{display:grid;grid-template-columns:44px 150px 150px 1fr auto;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid #ececec}
 ol.todo li .num{width:34px;height:34px;border-radius:50%;background:#1d1d1f;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
@@ -119,6 +122,15 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 const BED = [220, 215], loader = new GLTFLoader(), cache = {};
+// list toggles (remembered in this browser)
+const list = document.getElementById("plates");
+for (const [id, cls, invert] of [["toggle-printed", "hide-printed", true], ["toggle-compact", "compact", false]]) {
+  const box = document.getElementById(id); if (!box || !list) continue;
+  box.checked = localStorage.getItem(id) === "1";
+  const apply = () => { list.classList.toggle(cls, invert ? !box.checked : box.checked);
+    localStorage.setItem(id, box.checked ? "1" : "0"); };
+  box.addEventListener("change", apply); apply();
+}
 
 function makeScene(gltf) {
   const scene = new THREE.Scene();
@@ -217,6 +229,15 @@ def _now_printing(st, plan) -> str:
             f"<div class='muted'>{html.escape(fname)}{(' · ' + html.escape(which)) if which else ''}</div></div>")
 
 
+def _when(iso: str) -> str:
+    import datetime as dt
+
+    try:
+        return dt.datetime.fromisoformat(iso).strftime("%d %b %H:%M")
+    except ValueError:
+        return html.escape(iso)
+
+
 def _is_printing(p, st) -> bool:
     if p.printed:
         return False
@@ -251,6 +272,10 @@ def _plate_item(p, plan, colours, is_next, st, pos) -> str:
             f"<span><i class='swatch' style='background:{colours.get(j, PALETTE[0])}'></i>"
             f"{html.escape(p.names[j])} ×{c}</span>" for j, c in p.parts.items())
     warn = f"<div class='warn'>⚠ {html.escape(p.spool_warning)}</div>" if p.spool_warning and not p.printed else ""
+    if p.printed and p.printed_at:
+        warn += f"<div class='muted'>printed {_when(p.printed_at)}</div>"
+    elif printing and p.started_at:
+        warn += f"<div class='muted'>started {_when(p.started_at)}</div>"
     if p.note:
         warn += f"<div class='note'>{html.escape(p.note)}</div>"
     if p.presliced and p.uploaded_as:
@@ -322,11 +347,18 @@ def render_index() -> str:
         lead = f"{n_printing} printing · " if n_printing else ""
         out.append(f" <span class='muted'>{lead}{len(waiting)} to go · "
                    f"{fmt_time(sum(p.seconds or 0 for p in waiting))} · "
-                   f"{sum(p.grams or 0 for p in waiting):.0f} g</span><ol class='todo'>")
+                   f"{sum(p.grams or 0 for p in waiting):.0f} g</span>"
+                   f"<div class='toggles'><label><input type='checkbox' id='toggle-printed'> "
+                   f"Show printed ({len(plan.plates) - len(todo)})</label>"
+                   f"<label><input type='checkbox' id='toggle-compact'> Compact</label></div>"
+                   f"<ol class='todo hide-printed' id='plates'>")
         first = waiting[0].n if waiting else None
+        # chronological: printed (oldest first) -> printing -> waiting in queue order
+        done = sorted((p for p in plan.plates if p.printed), key=lambda p: p.printed_at or "")
+        now = [p for p in plan.plates if not p.printed and _is_printing(p, st)]
         pos = 0
-        for p in plan.plates:
-            if not p.printed and not _is_printing(p, st):
+        for p in done + now + waiting:
+            if p in waiting:
                 pos += 1
             out.append(_plate_item(p, plan, colours, p.n == first, st, pos))
         out.append("</ol>")

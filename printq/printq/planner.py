@@ -35,6 +35,8 @@ class Plate:
     printing: bool = False
     presliced: bool = False
     note: str = ""
+    started_at: str | None = None
+    printed_at: str | None = None
 
 
 @dataclasses.dataclass
@@ -219,6 +221,7 @@ def complete_plate(n: int, plan_id: str | None = None) -> None:
         store.mark_many(plate.parts)
         plate.printed = True
         plate.printing = False
+        plate.printed_at = dt.datetime.now().isoformat(timespec="minutes")
         save_plan(plan)
 
 
@@ -251,4 +254,5 @@ def start_plate(n: int, plan_id: str | None = None) -> None:
             raise ValueError(f"plate {n} already marked printed")
         for p in plan.plates:
             p.printing = p is plate
+        plate.started_at = dt.datetime.now().isoformat(timespec="minutes")
         save_plan(plan)

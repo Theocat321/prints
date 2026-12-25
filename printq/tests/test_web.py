@@ -112,6 +112,6 @@ def test_part_colours_distinct_and_stable():
 def test_plates_are_one_ordered_list(server):
     planner.save_plan(_plan_two_jobs())
     html = get(server[0] + "/")
-    assert html.count("<ol class='todo'>") == 1
+    assert html.count("<ol class='todo") == 1
     assert html.index("data-plate='1'") < html.index("data-plate='2'")
     assert "shelf-process" in html and "1962e3bf" not in html  # hash suffix hidden
