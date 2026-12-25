@@ -9,3 +9,8 @@
 | Plugs | `shelf-3-plugs.gcode` | 0 / 1 | Uploaded | 2026-12-23 |
 
 Priority (2026-12-23): shoe shelf first, then the spool holders.
+
+## 2026-12-25: switched to half depth (200 mm)
+- The user chose half depth: 2 L + 1 middle + end cap, no plugs needed (8 already printed are spares).
+- L #1 printed (plate 1 with test fit + plugs). L #2 printing (old plate-2 file, L only).
+- Still to print (in printq): end cap (29 min), 1 middle + Liv snowflake (4h31).

@@ -46,18 +46,20 @@ def _path_d(geom) -> str:
 
 def plate_svg(plate, colours=None) -> str:
     W, H = config.BED
-    if getattr(plate, "presliced", False):
+    if getattr(plate, "presliced", False) and not plate.placements:
         return (f'<svg viewBox="0 0 {W:.0f} {H:.0f}" xmlns="http://www.w3.org/2000/svg" class="plate">'
                 f'<rect x="0.5" y="0.5" width="{W - 1:.0f}" height="{H - 1:.0f}" rx="4" fill="#fafaf7" '
                 f'stroke="#bbb" stroke-dasharray="6 4"/><text x="{W / 2:.0f}" y="{H / 2:.0f}" font-size="18" '
                 f'text-anchor="middle" fill="#888">pre-sliced</text></svg>')
     colours = colours or {}
     parts = []
-    for pl in plate.placements:
+    for i, pl in enumerate(plate.placements):
         jid = pl["key"].split("#")[0]
         geom = wkt.loads(pl["outline"])
-        name = html.escape(plate.names.get(jid, jid))
-        parts.append(f'<path d="{_path_d(geom)}" fill="{colours.get(jid, PALETTE[0])}" '
+        name = html.escape(pl.get("label") or plate.names.get(jid, jid))
+        # pre-sliced plates: one colour per object so the separate pieces are clear
+        fill = PALETTE[i % len(PALETTE)] if getattr(plate, "presliced", False) else colours.get(jid, PALETTE[0])
+        parts.append(f'<path d="{_path_d(geom)}" fill="{fill}" '
                      f'stroke="#1a1a1a" stroke-width="0.6" fill-rule="evenodd"><title>{name}</title></path>')
     return (f'<svg viewBox="0 0 {W:.0f} {H:.0f}" xmlns="http://www.w3.org/2000/svg" class="plate">'
             f'<rect x="0.5" y="0.5" width="{W - 1:.0f}" height="{H - 1:.0f}" rx="4" fill="#fafaf7" stroke="#bbb"/>'
@@ -89,7 +91,7 @@ ol.todo li.printed .title{text-decoration:line-through}
 ol.todo li.printing{background:#f0f9f2;border-radius:10px} ol.todo li.printing .num{background:#1b7f3b}
 .plate{width:170px;height:auto;display:block}
 .title{font-weight:650;font-size:16px} .meta{color:#444;margin:2px 0 6px}
-.legend span{display:inline-block;margin:2px 14px 2px 0}
+.legend span{display:inline-block;margin:2px 14px 2px 0} .legend span.obj{font-weight:400;font-size:13px;color:#444}
 .tag{display:inline-block;border-radius:6px;padding:1px 8px;margin-left:6px;font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3}
 .tag.night{background:#1e1b4b;color:#fff} .tag.printing{background:#1b7f3b;color:#fff} .tag.next{background:#0071e3;color:#fff} .tag.up{background:#e7f3ea;color:#1b5e20}
 .note{margin-top:4px;padding:3px 8px;background:#fff7e0;border-left:3px solid #E69F00;border-radius:4px;font-size:14px}
@@ -139,9 +141,14 @@ def _plate_item(p, plan, colours, is_next, st, pos) -> str:
         tags.append("<span class='tag night'>overnight</span>")
     if p.uploaded_as and not p.printed and not printing:
         tags.append("<span class='tag up'>on printer</span>")
-    legend = "".join(
-        f"<span><i class='swatch' style='background:{colours.get(j, PALETTE[0])}'></i>"
-        f"{html.escape(p.names[j])} ×{c}</span>" for j, c in p.parts.items())
+    if p.presliced and p.placements:
+        legend = f"<span>{html.escape(next(iter(p.names.values())))}</span><br>" + "".join(
+            f"<span class='obj'><i class='swatch' style='background:{PALETTE[i % len(PALETTE)]}'></i>"
+            f"{html.escape(pl.get('label', ''))}</span>" for i, pl in enumerate(p.placements))
+    else:
+        legend = "".join(
+            f"<span><i class='swatch' style='background:{colours.get(j, PALETTE[0])}'></i>"
+            f"{html.escape(p.names[j])} ×{c}</span>" for j, c in p.parts.items())
     warn = f"<div class='warn'>⚠ {html.escape(p.spool_warning)}</div>" if p.spool_warning and not p.printed else ""
     if p.note:
         warn += f"<div class='note'>{html.escape(p.note)}</div>"

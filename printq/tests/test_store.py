@@ -79,3 +79,21 @@ def test_cli_add_oversize_exit1(cube, capsys):
         cli.main(["add", str(cube((300, 10, 10))), "--color", "white"])
     assert e.value.code == 1
     assert "does not fit" in capsys.readouterr().err
+
+
+def test_set_remaining(cube):
+    j = store.add_job(cube((10, 10, 10)), 4, "white")
+    store.set_remaining(j.id, 1)
+    assert store.get_job(j.id).remaining == 1
+
+
+def test_set_remaining_rejects_negative(cube):
+    j = store.add_job(cube((10, 10, 10)), 4, "white")
+    with pytest.raises(ValueError):
+        store.set_remaining(j.id, -1)
+
+
+def test_cli_set_left(cube, capsys):
+    j = store.add_job(cube((10, 10, 10)), 4, "white")
+    cli.main(["set", j.id, "--left", "0"])
+    assert store.get_job(j.id).remaining == 0

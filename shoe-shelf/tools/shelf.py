@@ -131,6 +131,14 @@ def mid_print():
     return m.translate((-b[0], -b[1], -b[2]))
 
 
+def endcap_print():
+    """Half-depth build: 2 mm L-shaped plate glued over the open front face of the turned-round
+    right-hand L (same outline as the L's own solid cap, socket left open). Prints flat."""
+    m = Manifold.extrude(l_outline() - dovetail(L_SPAN, -1, CLEAR), CAP)
+    b = m.bounding_box()
+    return m.translate((-b[0], -b[1], -b[2]))
+
+
 def plug_print():
     w, h, ln = PLUG
     return Manifold.cube((w, h, ln))  # stands up so its sliding faces are clean walls

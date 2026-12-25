@@ -75,3 +75,39 @@ def test_gcode_without_stats_rejected(tmp_path):
     p.write_text("G1 X1\n")
     with pytest.raises(ValueError, match="stats"):
         store.add_gcode_job(p, color="grey")
+
+
+def test_object_outlines_parsed(tmp_path):
+    from printq import slicer
+
+    p = tmp_path / "a.gcode"
+    p.write_text("EXCLUDE_OBJECT_DEFINE NAME=house.stl_id_0_copy_0 CENTER=110,150 "
+                 "POLYGON=[[100,140],[120,140],[120,160],[100,160],[100,140]]\n"
+                 "EXCLUDE_OBJECT_DEFINE NAME=roof.stl_id_1_copy_0 CENTER=50,50 "
+                 "POLYGON=[[40,40],[60,40],[50,60],[40,40]]\n")
+    objs = slicer.object_outlines(p)
+    assert [name for name, _ in objs] == ["house", "roof"]
+    assert objs[0][1].area == 400
+
+
+def test_presliced_plate_gets_preview(tmp_path, fake_slice, server):
+    p = tmp_path / "6-house.gcode"
+    p.write_text("EXCLUDE_OBJECT_DEFINE NAME=house.stl_id_0_copy_0 CENTER=110,150 "
+                 "POLYGON=[[100,140],[120,140],[120,160],[100,160],[100,140]]\n"
+                 "; total filament used [g] = 80.00\n; estimated printing time (normal mode) = 5h 40m 21s\n")
+    store.add_gcode_job(p, color="grey+white", printer_file="6-house.gcode")
+    plate = planner.make_plan().plates[0]
+    assert len(plate.placements) == 1 and plate.placements[0]["label"] == "house"
+    html = urllib.request.urlopen(server[0] + "/").read().decode()
+    assert ">pre-sliced</text>" not in html and "<path" in html
+
+
+def test_presliced_legend_lists_objects(tmp_path, fake_slice, server):
+    p = tmp_path / "5.gcode"
+    p.write_text("EXCLUDE_OBJECT_DEFINE NAME=kodak-brick.stl_id_0_copy_0 CENTER=1,1 POLYGON=[[0,0],[9,0],[9,9],[0,0]]\n"
+                 "EXCLUDE_OBJECT_DEFINE NAME=morris-tower.stl_id_1_copy_0 CENTER=1,1 POLYGON=[[20,0],[29,0],[29,9],[20,0]]\n"
+                 "; total filament used [g] = 1.00\n; estimated printing time (normal mode) = 5m 0s\n")
+    store.add_gcode_job(p, color="grey")
+    planner.make_plan()
+    html = urllib.request.urlopen(server[0] + "/").read().decode()
+    assert "kodak-brick" in html and "morris-tower" in html

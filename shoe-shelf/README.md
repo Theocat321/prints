@@ -26,6 +26,16 @@ layers, 3 walls, 15% infill, auto brim).
 3. Push plugs into the open cells on the seam face of one half (top beam cells and leg cells),
    glue, and push the other half on. Superglue the dovetails.
 
+## Half-depth build (200 mm deep): what is being printed
+
+A single depth half works on its own: **2 L + 1 middle + `shelf-L-endcap`**, no plugs.
+
+1. Stand the two L pieces facing each other. They are the same part, so the right-hand one is turned
+   round: its solid cap faces the back and its open cells face the front.
+2. Slide the middle into both sockets, solid end to the front, and superglue the dovetails.
+3. Glue `shelf-L-endcap` (2 mm, prints flat in about 30 min) over the open front of the right-hand L.
+   Flip it over if the outline doesn't line up.
+
 ## Rebuild
 
 ```bash

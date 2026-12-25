@@ -74,6 +74,10 @@ def build_parser() -> argparse.ArgumentParser:
     ls = sub.add_parser("list", help="show queued jobs")
     ls.add_argument("--all", action="store_true", help="include finished jobs")
 
+    st = sub.add_parser("set", help="change how many of a job are still to print")
+    st.add_argument("id")
+    st.add_argument("--left", type=int, required=True)
+
     r = sub.add_parser("rm", help="remove a job")
     r.add_argument("id")
 
@@ -120,6 +124,9 @@ def run(args) -> None:
         print(f"queued {j.id}  {j.name} (pre-sliced, {fmt_time(j.seconds)}, {j.grams:.0f} g)")
     elif args.cmd == "list":
         print(_fmt_jobs(store.list_jobs(include_done=args.all)))
+    elif args.cmd == "set":
+        j = store.set_remaining(args.id, args.left)
+        print(f"{j.id} {j.name}: {j.remaining} left")
     elif args.cmd == "rm":
         store.remove_job(args.id)
         print(f"removed {args.id}")

@@ -162,6 +162,10 @@ def make_plan(do_slice: bool = True) -> Plan:
             job = by_id[next(iter(plate.parts))]
             plate.gcode, plate.seconds, plate.grams = job.stl, job.seconds, job.grams
             plate.uploaded_as = job.printer_file
+            plate.placements = [
+                {"key": f"{job.id}#{i}", "rot": 0, "dx": 0.0, "dy": 0.0, "outline": poly.wkt, "label": name}
+                for i, (name, poly) in enumerate(slicer.object_outlines(job.stl))
+            ]
             plate.overnight = (job.seconds or 0) > config.OVERNIGHT_SECONDS
             result.append(plate)
             continue

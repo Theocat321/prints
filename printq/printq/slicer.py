@@ -55,6 +55,24 @@ def object_centres(path) -> list[tuple[float, float]]:
     return [(float(x), float(y)) for x, y in _OBJ.findall(text)]
 
 
+_OBJ_POLY = re.compile(r"^EXCLUDE_OBJECT_DEFINE NAME=(\S+).*?POLYGON=(\[\[.*?\]\])", re.M)
+
+
+def object_outlines(path) -> list:
+    """[(object name, outline Polygon)] from Orca's EXCLUDE_OBJECT_DEFINE lines."""
+    import json
+
+    from shapely.geometry import Polygon
+
+    out = []
+    for name, poly in _OBJ_POLY.findall(Path(path).read_text(errors="replace")):
+        name = re.sub(r"(\.stl)?_id_\d+_copy_\d+$", "", name)
+        pts = json.loads(poly)
+        if len(pts) >= 3:
+            out.append((name, Polygon(pts).buffer(0)))
+    return out
+
+
 def slice_plate(stl: Path, process: Path, outdir: Path) -> SliceResult:
     outdir.mkdir(parents=True, exist_ok=True)
     cmd = [

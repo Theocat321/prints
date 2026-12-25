@@ -140,6 +140,17 @@ def mark_done(jid: str, count: int) -> Job:
     raise KeyError(f"no job {jid}")
 
 
+def set_remaining(jid: str, remaining: int) -> Job:
+    if remaining < 0:
+        raise ValueError("remaining can't be negative")
+    with _locked() as db:
+        for j in db["jobs"]:
+            if j["id"] == jid:
+                j["remaining"] = remaining
+                return Job(**j)
+    raise KeyError(f"no job {jid}")
+
+
 def mark_many(counts: dict[str, int]) -> None:
     """Count down several jobs in one transaction; jobs removed meanwhile are skipped."""
     with _locked() as db:

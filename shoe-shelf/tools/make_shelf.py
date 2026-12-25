@@ -13,7 +13,7 @@ OUT = Path(__file__).resolve().parents[1] / "out"
 def main():
     OUT.mkdir(exist_ok=True)
     for name, fn in (("shelf-L", shelf.l_print), ("shelf-middle", shelf.mid_print),
-                     ("shelf-plug", shelf.plug_print)):
+                     ("shelf-plug", shelf.plug_print), ("shelf-L-endcap", shelf.endcap_print)):
         t = shelf.to_trimesh(fn())
         assert t.is_watertight, name
         t.export(OUT / f"{name}.stl")
