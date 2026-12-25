@@ -234,6 +234,14 @@ def move_plate(n: int, delta: int, plan_id: str | None = None) -> None:
         save_plan(plan)
 
 
+def stop_plate(n: int, plan_id: str | None = None) -> None:
+    """Undo 'Mark printing' (e.g. clicked on the wrong plate)."""
+    with plan_lock():
+        plan = load_plan()
+        get_plate(plan, n, plan_id).printing = False
+        save_plan(plan)
+
+
 def start_plate(n: int, plan_id: str | None = None) -> None:
     """Mark plate n as the one on the printer now (only one at a time)."""
     with plan_lock():

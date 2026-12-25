@@ -63,3 +63,27 @@ def test_cli_printing(status, capsys):
     planner.save_plan(_plan_two_jobs())
     cli.main(["printing", "--plate", "2"])
     assert planner.load_plan().plates[1].printing
+
+
+def test_stop_plate_unmarks(status):
+    planner.save_plan(_plan_two_jobs())
+    planner.start_plate(1)
+    planner.stop_plate(1)
+    assert not planner.load_plan().plates[0].printing
+
+
+def test_web_not_printing_button(server, status):
+    plan = _plan_two_jobs()
+    planner.save_plan(plan)
+    planner.start_plate(1)
+    html = urllib.request.urlopen(server[0] + "/").read().decode()
+    assert f"/notprinting/{plan.created}/1" in html
+    assert post(server[0] + f"/notprinting/{plan.created}/1") == 303
+    assert not planner.load_plan().plates[0].printing
+
+
+def test_cli_printing_off(status):
+    planner.save_plan(_plan_two_jobs())
+    planner.start_plate(2)
+    cli.main(["printing", "--plate", "2", "--off"])
+    assert not planner.load_plan().plates[1].printing

@@ -263,7 +263,9 @@ def _plate_item(p, plan, colours, is_next, st, pos) -> str:
     if p.printed:
         actions = ""
     elif printing:
-        actions = done_btn
+        undo = ("" if not p.printing else
+                f"<form method='post' action='/notprinting/{plan.created}/{p.n}'><button>Not printing</button></form>")
+        actions = done_btn + undo
     else:
         send = "" if (p.presliced and p.uploaded_as) else (
             f"<form method='post' action='/send/{plan.created}/{p.n}'>"
@@ -444,7 +446,7 @@ class Handler(BaseHTTPRequestHandler):
             action, plan_id, n = parts[0], None, None
             if action == "move" and len(parts) == 4:
                 plan_id, n = parts[1], int(parts[2])
-            if action in ("send", "done", "printing") and len(parts) in (2, 3):
+            if action in ("send", "done", "printing", "notprinting") and len(parts) in (2, 3):
                 plan_id = parts[1] if len(parts) == 3 else None
                 n = int(parts[-1])
             if parts == ["plan"]:
@@ -461,6 +463,8 @@ class Handler(BaseHTTPRequestHandler):
                 if delta is None:
                     raise ValueError("direction must be up or down")
                 planner.move_plate(n, delta, plan_id=plan_id)
+            elif action == "notprinting" and n is not None:
+                planner.stop_plate(n, plan_id=plan_id)
             elif action == "printing" and n is not None:
                 planner.start_plate(n, plan_id=plan_id)
             elif action == "done" and n is not None:

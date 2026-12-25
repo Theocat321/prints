@@ -78,3 +78,13 @@ def test_two_spool_holders_interlock_on_one_plate():
     assert len(plates) == 1
     a, b = plates[0]
     assert a.poly.distance(b.poly) >= 5 - 1e-6
+
+
+def test_small_part_fills_big_outline_gap_first():
+    # thin L outline (large bounding box, small area) + a solid block that can't sit in its gap
+    L = Polygon([(0, 0), (208, 0), (208, 200), (190, 200), (190, 18), (0, 18)])
+    block = sq(102, 200)
+    chute = sq(80, 72)
+    plates = pack([Item("block#0", block), Item("L#0", L), Item("chute#0", chute)])
+    by_key = {pl.key: i for i, p in enumerate(plates) for pl in p}
+    assert by_key["chute#0"] == by_key["L#0"]

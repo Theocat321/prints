@@ -1,6 +1,6 @@
 """Pack 2D part footprints onto as few plates as possible.
 
-Greedy bottom-left fill: biggest parts first, each tried at 0/90/180/270
+Greedy bottom-left fill: biggest bounding boxes first, each tried at 0/90/180/270
 degrees on a grid, placed at the lowest (y, x) spot that is inside the bed
 margin and at least `spacing` away from everything already on the plate.
 Uses real outlines, so small parts nest into the gaps of L-shaped ones.
@@ -95,7 +95,13 @@ class _Plate:
 def pack(items, bed=config.BED, spacing=config.SPACING, margin=config.MARGIN, step=2.0):
     """Return one list of Placements per plate."""
     plates: list[_Plate] = []
-    for item in sorted(items, key=lambda i: -i.poly.area):
+    def size(i):
+        # biggest bounding box first: L-shaped / hollow outlines claim a plate early, so small parts
+        # can then nest inside their gaps instead of filling space next to solid blocks
+        minx, miny, maxx, maxy = i.poly.bounds
+        return (-(maxx - minx) * (maxy - miny), -i.poly.area)
+
+    for item in sorted(items, key=size):
         for i, plate in enumerate(plates):
             if plate.free_area < item.poly.area:
                 continue
