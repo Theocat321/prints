@@ -101,6 +101,12 @@ def make_plan(do_slice: bool = True) -> Plan:
     except (ValueError, TypeError, KeyError):
         old = None
     kept = [p for p in (old.plates if old else []) if p.printed or p.printing]
+    # remember the user's order: each job's position among the old plan's waiting plates
+    prev_pos: dict[str, int] = {}
+    waiting_old = [p for p in (old.plates if old else []) if not (p.printed or p.printing)]
+    for i, p in enumerate(waiting_old):
+        for jid in p.parts:
+            prev_pos.setdefault(jid, i)
     held: dict[str, int] = {}
     for p in kept:
         if p.printing:
@@ -143,11 +149,13 @@ def make_plan(do_slice: bool = True) -> Plan:
             )))
 
     def order(entry):
+        """Keep the user's previous order; plates of new jobs go after, by due date then age."""
         placements, plate = entry
+        prev = min((prev_pos[j] for j in plate.parts if j in prev_pos), default=float("inf"))
         due = min(_due_key(by_id[j].due) for j in plate.parts)
         first = min(order_idx[j] for j in plate.parts)
         area = sum(p.poly.area for p in placements)
-        return (due, first, -area)
+        return (prev, due, first, -area)
 
     plates.sort(key=order)
     created = dt.datetime.now().strftime("%Y%m%d-%H%M%S")

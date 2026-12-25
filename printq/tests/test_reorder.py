@@ -83,3 +83,13 @@ def test_summary_counts_printing_separately(server, monkeypatch):
     planner.save_plan(plan)
     html = urllib.request.urlopen(server[0] + "/").read().decode()
     assert "1 printing · 1 to go" in html
+
+
+def test_optimise_keeps_manual_order_new_work_last(cube, fake_slice):
+    a = store.add_job(cube((150, 150, 5)), 1, "white")
+    b = store.add_job(cube((150, 150, 5)), 1, "white")
+    planner.make_plan()
+    planner.move_plate(2, -1)  # b before a
+    c = store.add_job(cube((150, 150, 5)), 1, "white", due="2026-01-01")
+    plan = planner.make_plan()
+    assert [list(p.parts) for p in plan.plates] == [[b.id], [a.id], [c.id]]
