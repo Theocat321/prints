@@ -4,6 +4,20 @@ This is one queue for everything waiting to print. Any Claude session or termina
 printq packs the parts onto as few plates as it can, slices each plate with OrcaSlicer, and uploads the gcode to the printer.
 **It never starts a print.** You start prints on the printer screen.
 
+## Setup
+
+Needs Python 3.12+ and [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) on macOS (set `PRINTQ_ORCA` for a different path), plus a Klipper printer running Moonraker.
+
+```sh
+git clone https://github.com/Theocat321/printq && cd printq
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+ln -s "$PWD/bin/printq" ~/.local/bin/printq        # put it on PATH
+printq config --moonraker http://<printer-ip>:7125
+printq serve                                        # http://127.0.0.1:7431
+```
+
+The defaults are for a Creality K2 SE: a 220 x 215 mm bed, 245 mm max height, and the profiles in `profiles/`. For another printer, change `BED`/`MAX_Z` in `printq/config.py` and swap the profiles.
+
 ## Use
 
 ```sh
@@ -35,11 +49,11 @@ Run `printq add <stl> ...`. It is on PATH through `~/.local/bin/printq`, so it w
 - Packer (`printq/pack.py`): takes each part's real outline seen from above, tries 0/90/180/270°, and puts it at the lowest free spot (bottom-left first). Biggest parts go first and small ones fill the gaps. Parts stay 5 mm apart and 1 mm from the bed edge.
 - Slicer: each plate becomes one STL with the parts already in place. Orca runs with `--arrange 0 --orient 0`, which keeps the positions (checked against the object centres in the gcode).
 - Plans are kept in `~/.printq/plans/<timestamp>/`. `plans/current.json` is the active plan.
-- Printer: talks to Moonraker at `192.168.1.199:7125`. It only uses upload, metadata and status, and checks the file size after each upload.
+- Printer: talks to Moonraker at the address from `printq config --moonraker URL` (or `$PRINTQ_MOONRAKER`). It only uses upload, metadata and status, and checks the file size after each upload.
 
 ## Dev
 
 ```sh
-cd printq && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/pytest            # PRINTQ_HOME is redirected to a temp dir in tests
 ```

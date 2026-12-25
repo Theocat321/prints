@@ -104,10 +104,10 @@ def test_presliced_plate_gets_preview(tmp_path, fake_slice, server):
 
 def test_presliced_legend_lists_objects(tmp_path, fake_slice, server):
     p = tmp_path / "5.gcode"
-    p.write_text("EXCLUDE_OBJECT_DEFINE NAME=kodak-brick.stl_id_0_copy_0 CENTER=1,1 POLYGON=[[0,0],[9,0],[9,9],[0,0]]\n"
-                 "EXCLUDE_OBJECT_DEFINE NAME=morris-tower.stl_id_1_copy_0 CENTER=1,1 POLYGON=[[20,0],[29,0],[29,9],[20,0]]\n"
+    p.write_text("EXCLUDE_OBJECT_DEFINE NAME=brick.stl_id_0_copy_0 CENTER=1,1 POLYGON=[[0,0],[9,0],[9,9],[0,0]]\n"
+                 "EXCLUDE_OBJECT_DEFINE NAME=tower.stl_id_1_copy_0 CENTER=1,1 POLYGON=[[20,0],[29,0],[29,9],[20,0]]\n"
                  "; total filament used [g] = 1.00\n; estimated printing time (normal mode) = 5m 0s\n")
     store.add_gcode_job(p, color="grey")
     planner.make_plan()
     html = urllib.request.urlopen(server[0] + "/").read().decode()
-    assert "kodak-brick" in html and "morris-tower" in html
+    assert "brick" in html and "tower" in html

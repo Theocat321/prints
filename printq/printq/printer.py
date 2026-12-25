@@ -11,6 +11,13 @@ class PrinterError(Exception):
     pass
 
 
+def _base() -> str:
+    url = config.moonraker()
+    if not url:
+        raise PrinterError("printer address not set - run: printq config --moonraker http://<printer-ip>:7125")
+    return url
+
+
 def _curl(args: list[str], timeout: int = 15) -> dict:
     cmd = ["curl", "-sS", "-m", str(timeout), *args]
     run = subprocess.run(cmd, capture_output=True, text=True)
@@ -26,15 +33,15 @@ def _curl(args: list[str], timeout: int = 15) -> dict:
 
 def upload(gcode: Path, name: str) -> None:
     gcode = Path(gcode)
-    _curl(["-F", f"file=@{gcode};filename={name}", f"{config.MOONRAKER}/server/files/upload"], timeout=1800)  # slow Wi-Fi: 13 MB took >5 min
-    meta = _curl([f"{config.MOONRAKER}/server/files/metadata?filename={urllib.parse.quote(name)}"])
+    _curl(["-F", f"file=@{gcode};filename={name}", f"{_base()}/server/files/upload"], timeout=1800)  # slow Wi-Fi: 13 MB took >5 min
+    meta = _curl([f"{_base()}/server/files/metadata?filename={urllib.parse.quote(name)}"])
     size = meta.get("result", {}).get("size")
     if size != gcode.stat().st_size:
         raise PrinterError(f"upload size mismatch: printer has {size}, local {gcode.stat().st_size}")
 
 
 def status() -> dict:
-    d = _curl([f"{config.MOONRAKER}/printer/objects/query?print_stats&virtual_sdcard"], timeout=5)
+    d = _curl([f"{_base()}/printer/objects/query?print_stats&virtual_sdcard"], timeout=5)
     st = d.get("result", {}).get("status", {})
     ps, sd = st.get("print_stats", {}), st.get("virtual_sdcard", {})
     return {"state": ps.get("state"), "filename": ps.get("filename"), "progress": sd.get("progress"),

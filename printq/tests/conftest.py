@@ -6,6 +6,7 @@ import trimesh
 def home(tmp_path, monkeypatch):
     h = tmp_path / "home"
     monkeypatch.setenv("PRINTQ_HOME", str(h))
+    monkeypatch.setenv("PRINTQ_MOONRAKER", "http://printer.test:7125")
     return h
 
 

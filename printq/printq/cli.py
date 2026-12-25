@@ -95,6 +95,9 @@ def build_parser() -> argparse.ArgumentParser:
     mv.add_argument("plate", type=int)
     mv.add_argument("direction", choices=["up", "down", "top", "bottom"])
 
+    cf = sub.add_parser("config", help="show or set settings (printer address)")
+    cf.add_argument("--moonraker", help="e.g. http://192.168.1.50:7125")
+
     sub.add_parser("runbook", help="how to add work from another session")
 
     pl = sub.add_parser("plan", help="pack + slice the queue into plates")
@@ -146,6 +149,12 @@ def run(args) -> None:
         delta = {"up": -1, "down": 1, "top": -10**6, "bottom": 10**6}[args.direction]
         planner.move_plate(args.plate, delta)
         print(fmt_plan(planner.load_plan()))
+    elif args.cmd == "config":
+        from . import config
+
+        if args.moonraker:
+            config.set_value("moonraker", args.moonraker.rstrip("/"))
+        print(f"moonraker: {config.moonraker() or '(not set)'}\norca: {config.ORCA}")
     elif args.cmd == "runbook":
         from . import config
 
