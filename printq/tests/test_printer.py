@@ -55,7 +55,7 @@ def test_unreachable(gcode, monkeypatch):
 def test_status(monkeypatch):
     st = {"print_stats": {"state": "printing", "filename": "a.gcode"}, "virtual_sdcard": {"progress": 0.25}}
     monkeypatch.setattr(printer.subprocess, "run", FakeCurl(status=st))
-    assert printer.status() == {"state": "printing", "filename": "a.gcode", "progress": 0.25}
+    assert printer.status() == {"state": "printing", "filename": "a.gcode", "progress": 0.25, "print_duration": None}
 
 
 def test_never_calls_start():

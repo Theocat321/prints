@@ -94,6 +94,11 @@ ol.todo li.printing{background:#f0f9f2;border-radius:10px} ol.todo li.printing .
 .legend span{display:inline-block;margin:2px 14px 2px 0} .legend span.obj{font-weight:400;font-size:13px;color:#444}
 .tag{display:inline-block;border-radius:6px;padding:1px 8px;margin-left:6px;font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3}
 .tag.night{background:#1e1b4b;color:#fff} .tag.printing{background:#1b7f3b;color:#fff} .tag.next{background:#0071e3;color:#fff} .tag.up{background:#e7f3ea;color:#1b5e20}
+.now{margin:16px 0 0;padding:14px 16px;border-radius:12px;background:#f0f9f2;border:1px solid #cfe8d6}
+.now.paused{background:#fff7e0;border-color:#f2d58a}
+.now-head{display:flex;justify-content:space-between;font-size:16px;margin-bottom:8px}
+.bar{height:10px;border-radius:999px;background:#dde7e0;overflow:hidden;margin-bottom:6px}
+.bar div{height:100%;background:#1b7f3b;border-radius:999px} .now.paused .bar div{background:#E69F00}
 .note{margin-top:4px;padding:3px 8px;background:#fff7e0;border-left:3px solid #E69F00;border-radius:4px;font-size:14px}
 .actions{display:flex;flex-direction:column;gap:6px;align-items:stretch}
 .arrows{display:flex;gap:6px} .arrows form{flex:1} .arrows button{width:100%;padding:4px 0}
@@ -114,6 +119,26 @@ def _printer_line(st, err) -> str:
     pct = "" if st["progress"] in (None, 0) else f" {st['progress'] * 100:.0f}%"
     return (f"<span class='status {html.escape(state)}'>Printer: <b>{html.escape(state)}</b>{pct} "
             f"{html.escape(st['filename'] or '')}</span>")
+
+
+def _now_printing(st, plan) -> str:
+    """Panel at the top whenever the printer is busy, whether or not the file is a plan plate."""
+    if not st or st.get("state") not in ("printing", "paused"):
+        return ""
+    prog = st.get("progress") or 0
+    left = ""
+    dur = st.get("print_duration") or 0
+    if prog > 0.01 and dur:
+        left = f" · {fmt_time(int(dur * (1 - prog) / prog))} left"
+    fname = st.get("filename") or ""
+    match = next((p for p in (plan.plates if plan else []) if fname and p.uploaded_as == fname), None)
+    which = f"plate {match.n}: " + ", ".join(f"{match.names[j]} ×{c}" for j, c in match.parts.items()) if match else ""
+    paused = st.get("state") == "paused"
+    label = "Paused (filament swap or check the printer)" if paused else "Now printing"
+    return (f"<div class='now{' paused' if paused else ''}'><div class='now-head'><b>{label}</b>"
+            f"<span>{prog * 100:.0f}%{left}</span></div>"
+            f"<div class='bar'><div style='width:{prog * 100:.0f}%'></div></div>"
+            f"<div class='muted'>{html.escape(fname)}{(' · ' + html.escape(which)) if which else ''}</div></div>")
 
 
 def _is_printing(p, st) -> bool:
@@ -198,6 +223,7 @@ def render_index() -> str:
     out.append("</head><body><h1>printq · K2 SE queue</h1>")
     st, st_err = _printer_status()
     out.append(f"<div>{_printer_line(st, st_err)}</div>")
+    out.append(_now_printing(st, plan))
     if _state["error"]:
         out.append(f"<p class='warn'>Last plan failed: {html.escape(_state['error'])}</p>")
 

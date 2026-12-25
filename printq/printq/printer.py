@@ -37,7 +37,8 @@ def status() -> dict:
     d = _curl([f"{config.MOONRAKER}/printer/objects/query?print_stats&virtual_sdcard"], timeout=5)
     st = d.get("result", {}).get("status", {})
     ps, sd = st.get("print_stats", {}), st.get("virtual_sdcard", {})
-    return {"state": ps.get("state"), "filename": ps.get("filename"), "progress": sd.get("progress")}
+    return {"state": ps.get("state"), "filename": ps.get("filename"), "progress": sd.get("progress"),
+            "print_duration": ps.get("print_duration")}
 
 
 def send_plate(n: int, plan_id: str | None = None) -> str:
