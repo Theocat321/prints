@@ -62,6 +62,15 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--note", default="")
     a.add_argument("--by", default=os.environ.get("PRINTQ_BY", getpass.getuser()))
 
+    g = sub.add_parser("add-gcode", help="queue a pre-sliced gcode as its own plate (not re-packed)")
+    g.add_argument("gcode")
+    g.add_argument("--color", default="white", help="starting filament, e.g. grey or grey+white")
+    g.add_argument("--note", default="", help="e.g. 'PAUSE at Z44.48: swap to white'")
+    g.add_argument("--due")
+    g.add_argument("--on-printer", action="store_true", help="already uploaded under the same file name")
+    g.add_argument("--printer-file", help="already uploaded under this name")
+    g.add_argument("--by", default=os.environ.get("PRINTQ_BY", getpass.getuser()))
+
     ls = sub.add_parser("list", help="show queued jobs")
     ls.add_argument("--all", action="store_true", help="include finished jobs")
 
@@ -105,6 +114,10 @@ def run(args) -> None:
     if args.cmd == "add":
         j = store.add_job(args.stl, args.qty, args.color, args.process, args.due, args.note, args.by)
         print(f"queued {j.id}  {j.name} x{j.qty} ({j.color})")
+    elif args.cmd == "add-gcode":
+        pf = args.printer_file or (os.path.basename(args.gcode) if args.on_printer else None)
+        j = store.add_gcode_job(args.gcode, args.color, args.note, pf, args.due, args.by)
+        print(f"queued {j.id}  {j.name} (pre-sliced, {fmt_time(j.seconds)}, {j.grams:.0f} g)")
     elif args.cmd == "list":
         print(_fmt_jobs(store.list_jobs(include_done=args.all)))
     elif args.cmd == "rm":

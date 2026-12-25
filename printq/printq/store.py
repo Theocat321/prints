@@ -26,6 +26,10 @@ class Job:
     note: str = ""
     added_by: str = ""
     added_at: str = ""
+    kind: str = "stl"  # "stl" (packed + sliced by printq) or "gcode" (pre-sliced, own plate)
+    printer_file: str | None = None  # pre-sliced: name already on the printer
+    seconds: int | None = None  # pre-sliced: from the gcode
+    grams: float | None = None
 
 
 def _db_path() -> Path:
@@ -77,6 +81,29 @@ def add_job(stl, qty=1, color="white", process=None, due=None, note="", added_by
         id=jid, name=stl.stem, stl=str(dst), process=_copy_process(process),
         color=color.lower(), qty=qty, remaining=qty, due=due, note=note,
         added_by=added_by, added_at=dt.datetime.now().isoformat(timespec="seconds"),
+    )
+    with _locked() as db:
+        db["jobs"].append(dataclasses.asdict(job))
+    return job
+
+
+def add_gcode_job(gcode, color="white", note="", printer_file=None, due=None, added_by="") -> Job:
+    """Queue a pre-sliced gcode as its own plate (never re-packed or re-sliced)."""
+    from .slicer import parse_gcode_stats
+
+    gcode = Path(gcode)
+    try:
+        seconds, grams = parse_gcode_stats(gcode)
+    except ValueError:
+        raise ValueError(f"{gcode.name}: no time/filament stats in gcode - is it an Orca gcode?")
+    jid = uuid.uuid4().hex[:8]
+    dst = config.home() / "parts" / f"{jid}.gcode"
+    shutil.copyfile(gcode, dst)
+    job = Job(
+        id=jid, name=gcode.stem, stl=str(dst), process="pre-sliced", color=color.lower(),
+        qty=1, remaining=1, due=due, note=note, added_by=added_by,
+        added_at=dt.datetime.now().isoformat(timespec="seconds"),
+        kind="gcode", printer_file=printer_file, seconds=seconds, grams=grams,
     )
     with _locked() as db:
         db["jobs"].append(dataclasses.asdict(job))

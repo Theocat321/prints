@@ -18,6 +18,15 @@ printq list                                   # check it landed
 - `--due` moves the job up: earlier dates print first. Leave it off for "whenever".
 - To remove a job: `printq rm <id>` (the id comes from `printq list`).
 
+### Already sliced? (multi-colour, filament-swap pauses, custom plates)
+```sh
+printq add-gcode path/to/plate.gcode --color grey+white \
+    --note "PAUSE at Z44.48: swap to white" --on-printer   # --on-printer = already uploaded, same name
+```
+Each pre-sliced gcode becomes its own plate. It is never re-packed or re-sliced, and its time and grams come from the gcode. Pre-sliced plates added together stay in the order they were added.
+
+**Small parts and big plates:** a small part only fills the gap on a big plate if it uses the **same process JSON**. Re-add it with that plate's process if you want it to share.
+
 ## 3. Optimise the plates
 ```sh
 printq plan            # re-pack everything not yet printed + slice (Orca), prints the order

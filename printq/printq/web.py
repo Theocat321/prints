@@ -46,6 +46,11 @@ def _path_d(geom) -> str:
 
 def plate_svg(plate, colours=None) -> str:
     W, H = config.BED
+    if getattr(plate, "presliced", False):
+        return (f'<svg viewBox="0 0 {W:.0f} {H:.0f}" xmlns="http://www.w3.org/2000/svg" class="plate">'
+                f'<rect x="0.5" y="0.5" width="{W - 1:.0f}" height="{H - 1:.0f}" rx="4" fill="#fafaf7" '
+                f'stroke="#bbb" stroke-dasharray="6 4"/><text x="{W / 2:.0f}" y="{H / 2:.0f}" font-size="18" '
+                f'text-anchor="middle" fill="#888">pre-sliced</text></svg>')
     colours = colours or {}
     parts = []
     for pl in plate.placements:
@@ -87,6 +92,7 @@ ol.todo li.printing{background:#f0f9f2;border-radius:10px} ol.todo li.printing .
 .legend span{display:inline-block;margin:2px 14px 2px 0}
 .tag{display:inline-block;border-radius:6px;padding:1px 8px;margin-left:6px;font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3}
 .tag.night{background:#1e1b4b;color:#fff} .tag.printing{background:#1b7f3b;color:#fff} .tag.next{background:#0071e3;color:#fff} .tag.up{background:#e7f3ea;color:#1b5e20}
+.note{margin-top:4px;padding:3px 8px;background:#fff7e0;border-left:3px solid #E69F00;border-radius:4px;font-size:14px}
 .actions{display:flex;flex-direction:column;gap:6px;align-items:stretch}
 .arrows{display:flex;gap:6px} .arrows form{flex:1} .arrows button{width:100%;padding:4px 0}
 """
@@ -137,6 +143,10 @@ def _plate_item(p, plan, colours, is_next, st, pos) -> str:
         f"<span><i class='swatch' style='background:{colours.get(j, PALETTE[0])}'></i>"
         f"{html.escape(p.names[j])} ×{c}</span>" for j, c in p.parts.items())
     warn = f"<div class='warn'>⚠ {html.escape(p.spool_warning)}</div>" if p.spool_warning and not p.printed else ""
+    if p.note:
+        warn += f"<div class='note'>{html.escape(p.note)}</div>"
+    if p.presliced and p.uploaded_as:
+        warn += f"<div class='muted'>on printer as {html.escape(p.uploaded_as)}</div>"
     done_btn = (f"<form method='post' action='/done/{plan.created}/{p.n}'>"
                 f"<button class='{'primary' if printing else ''}'>Mark printed</button></form>")
     base = f"/move/{plan.created}/{p.n}"
@@ -147,8 +157,10 @@ def _plate_item(p, plan, colours, is_next, st, pos) -> str:
     elif printing:
         actions = done_btn
     else:
-        actions = (f"<form method='post' action='/send/{plan.created}/{p.n}'>"
-                   f"<button class='{'primary' if is_next else ''}'>Send to printer</button></form>"
+        send = "" if (p.presliced and p.uploaded_as) else (
+            f"<form method='post' action='/send/{plan.created}/{p.n}'>"
+            f"<button class='{'primary' if is_next else ''}'>Send to printer</button></form>")
+        actions = (send +
                    f"<form method='post' action='/printing/{plan.created}/{p.n}'><button>Mark printing</button></form>"
                    + done_btn + arrows)
     cls = "printed" if p.printed else ("printing" if printing else ("next" if is_next else ""))

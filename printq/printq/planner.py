@@ -33,6 +33,8 @@ class Plate:
     printed: bool = False
     uploaded_as: str | None = None
     printing: bool = False
+    presliced: bool = False
+    note: str = ""
 
 
 @dataclasses.dataclass
@@ -108,10 +110,12 @@ def make_plan(do_slice: bool = True) -> Plan:
     jobs = store.list_jobs(include_done=True)
     by_id = {j.id: j for j in jobs}
     snapshot = {j.id: j.remaining for j in jobs}
+    order_idx = {j.id: i for i, j in enumerate(jobs)}
     jobs = [j for j in jobs if j.remaining - held.get(j.id, 0) > 0]
     groups: dict[tuple, list] = {}
     for j in jobs:
-        groups.setdefault((j.color, j.process), []).append(j)
+        if j.kind != "gcode":
+            groups.setdefault((j.color, j.process), []).append(j)
 
     plates = []
     for (color, process), group in groups.items():
@@ -131,12 +135,19 @@ def make_plan(do_slice: bool = True) -> Plan:
                             for p in placements],
             )))
 
+    for j in jobs:
+        if j.kind == "gcode":
+            plates.append(([], Plate(
+                n=0, color=j.color, process="pre-sliced", parts={j.id: 1}, names={j.id: j.name},
+                placements=[], presliced=True, note=j.note,
+            )))
+
     def order(entry):
         placements, plate = entry
         due = min(_due_key(by_id[j].due) for j in plate.parts)
-        added = min(by_id[j].added_at for j in plate.parts)
+        first = min(order_idx[j] for j in plate.parts)
         area = sum(p.poly.area for p in placements)
-        return (due, added, plate.color, -area)
+        return (due, first, -area)
 
     plates.sort(key=order)
     created = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -147,6 +158,13 @@ def make_plan(do_slice: bool = True) -> Plan:
     first_n = max((p.n for p in kept), default=0) + 1
     for n, (placements, plate) in enumerate(plates, start=first_n):
         plate.n = n
+        if plate.presliced:
+            job = by_id[next(iter(plate.parts))]
+            plate.gcode, plate.seconds, plate.grams = job.stl, job.seconds, job.grams
+            plate.uploaded_as = job.printer_file
+            plate.overnight = (job.seconds or 0) > config.OVERNIGHT_SECONDS
+            result.append(plate)
+            continue
         stl = outdir / f"plate-{n}-{plate.color}.stl"
         slicer.write_plate_stl(placements, lambda key: by_id[key.split("#")[0]].stl, stl)
         plate.stl = str(stl)
