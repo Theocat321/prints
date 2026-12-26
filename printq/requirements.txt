@@ -1,7 +1,0 @@
-numpy
-trimesh
-shapely
-manifold3d
-pytest
-scipy
-mapbox-earcut

@@ -16,7 +16,7 @@ code (Python, manifold3d), checked to print without supports, and exported as ST
 
 ## Tools
 
-- [`printq/`](printq/): shared print queue for all sessions. It packs parts onto as few plates as possible, slices them with Orca, and uploads to the K2 SE without starting anything. Web page at http://127.0.0.1:7431.
+- [`printq`](https://github.com/Theocat321/printq) (own repo): shared print queue for all sessions. It packs parts onto as few plates as possible, slices them with Orca, and uploads to the K2 SE without starting anything. Web page at http://127.0.0.1:7431.
 
 ## Layout of a model folder
 
